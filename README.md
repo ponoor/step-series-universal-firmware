@@ -19,6 +19,12 @@ Firmware for the OSC (Open Sound Control) stepper motor drivers [STEP400](https:
 
 Prototype boards (STEP400 proto R3/R4, STEP800 proto R1/R3) are still defined in `src/boardsDef.h` but are not maintained. STEP100/200 documents: [ponoor.com/en/docs/step100-200](https://ponoor.com/en/docs/step100-200/).
 
+### Custom boards
+
+A board that is not listed here (e.g. a hand-made board with an Arduino Zero and an Ethernet shield) can be defined outside this repository, without changing the firmware. Build with `-D BOARD_CUSTOM` and put the board definition in `board_custom.h` on the include path (or name another header with `-D BOARD_CUSTOM_HEADER`). The header defines the same macros as a board in `src/boardsDef.h`; the required and optional ones are listed there at `BOARD_CUSTOM`. The driver reset pin may be left out when the driver reset is not driven by the MCU. The brake, the ADC limit inputs and the shift-register DIP switch are not supported.
+
+[examples/custom_board](examples/custom_board) is a complete PlatformIO project, and shows how to keep the board in your own repository with this firmware as a git submodule.
+
 ## Updating the firmware
 
 STEP400 and STEP800 are updated through the USB bootloader: build and upload with PlatformIO or the Arduino IDE (below). See [Compiling the Arduino sketch](https://ponoor.com/en/docs/step-series/technical-information/compile-the-arduino-sketch/) in the documents.

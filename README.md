@@ -17,7 +17,7 @@ Firmware for the OSC (Open Sound Control) stepper motor drivers [STEP400](https:
 | STEP100 (Arduino Zero + [X-NUCLEO-IHM03A1](https://www.st.com/en/ecosystems/x-nucleo-ihm03a1.html) + Ethernet shield) | PowerSTEP01 | 1 | `step100` | Builds; not tested since v2.1.0 |
 | STEP200 (Arduino Zero + [X-NUCLEO-IHM02A1](https://www.st.com/en/ecosystems/x-nucleo-ihm02a1.html) + Ethernet shield) | L6470 | 2 | `step200` | Builds; not tested since v2.1.0 |
 
-Prototype boards (STEP400 proto R3/R4, STEP800 proto R1/R3) are still defined in `src/boardsDef.h` but are not maintained. STEP100/200 documents: [ponoor.com/en/docs/step100-200](https://ponoor.com/en/docs/step100-200/).
+Prototype boards of STEP400 and STEP800 are not maintained and not tested. Their PlatformIO environments (`step400_proto_r4`, `step400_proto_r3`, `step800_proto_r3`, `step800_proto_r1`) are hidden by default: to use them, remove the `;` in front of `platformio_prototypes.ini` under `extra_configs` in `platformio.ini`. STEP100/200 documents: [ponoor.com/en/docs/step100-200](https://ponoor.com/en/docs/step100-200/).
 
 ### Custom boards
 
@@ -66,6 +66,7 @@ Without editing the file, you can also pick the environment each time: `pio run 
 
 - If you had uncommented a board in `boardsDef.h` for an earlier version, comment it out again. A board defined in both places does not compile.
 - The environment `zeroUSB` of earlier versions is kept and builds STEP400.
+- For a prototype board, enable its environment first (see [Supported boards](#supported-boards)).
 - With more than one board connected, add the port to the environment, e.g. `upload_port = /dev/cu.usbmodem1101` under `[env:step800]`.
 
 ### Arduino IDE

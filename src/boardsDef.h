@@ -30,11 +30,17 @@
 // #define STEP800_PROTO_R3 // rev.2020-03-02
 // #define STEP800_PROTO_R1 // rev.2016-12-12
 
+// A board defined outside this repository: build with -D BOARD_CUSTOM and put the board
+// definition in "board_custom.h" on the include path (e.g. the include/ folder of your
+// PlatformIO project), or name the header with -D BOARD_CUSTOM_HEADER. See README.md,
+// "Custom boards", and examples/custom_board.
+
 // Default board: used only when no board macro is defined above or by a build flag.
 #if !defined(STEP400_R1) && !defined(STEP800_R1) && \
     !defined(STEP100_R1) && !defined(STEP200_R1) && \
     !defined(STEP400_PROTO_R4) && !defined(STEP400_PROTO_R3) && \
-    !defined(STEP800_PROTO_R3) && !defined(STEP800_PROTO_R1)
+    !defined(STEP800_PROTO_R3) && !defined(STEP800_PROTO_R1) && \
+    !defined(BOARD_CUSTOM)
     #define STEP400_R1
 #endif
 
@@ -333,6 +339,58 @@ const uint8_t firmwareVersion[3] = {2,2,0};
     #define DRIVER_SERCOM sercom1
 
     #define ID  1
+
+#elif defined(BOARD_CUSTOM)
+    // The header defines the same macros as a board above (see examples/custom_board):
+    // required: PRODUCT_NAME, FIRMWARE_NAME, NUM_OF_MOTOR, DRIVER_L6470 or
+    //   DRIVER_POWERSTEP01, DRIVER_OSC, ledPin, the driver SPI pins (PIN_DRIVER_MISO,
+    //   _MOSI, _SCK, EPIO_DRIVER_*, PAD_DRIVER_SPI, PAD_DRIVER_RX, DRIVER_SERCOM),
+    //   PIN_DRIVER_CS, PIN_W5500_CS, and ID unless HAVE_DIP_SW is defined.
+    // optional: PIN_DRIVER_RESET with DRIVER_RESET_PIN_OPERATION_STATE (left out when the
+    //   driver reset is not driven by the MCU), PIN_W5500_RESET with
+    //   W5500_RESET_PIN_OPERATION_STATE, HAVE_SD with PIN_SD_CS (and PIN_SD_DETECT),
+    //   PIN_SD_CS alone (an unused card slot: its CS is kept high), HAVE_DIP_SW with
+    //   DIP_SW_DIGITS and dipSwPin[], HAVE_LIMIT_GPIO with limitSwPin[].
+    // The brake, the ADC limit inputs and the shift-register DIP switch are not supported.
+    #ifdef BOARD_CUSTOM_HEADER
+        #include BOARD_CUSTOM_HEADER
+    #else
+        #include "board_custom.h"
+    #endif
+    const uint8_t applicableConfigVersion[2] = {1,2};
+
+    #if !defined(PRODUCT_NAME) || !defined(FIRMWARE_NAME) || !defined(NUM_OF_MOTOR) || \
+        !defined(DRIVER_OSC) || !defined(ledPin) || !defined(PIN_DRIVER_CS) || \
+        !defined(PIN_DRIVER_MISO) || !defined(PIN_DRIVER_MOSI) || !defined(PIN_DRIVER_SCK) || \
+        !defined(EPIO_DRIVER_MISO) || !defined(EPIO_DRIVER_MOSI) || !defined(EPIO_DRIVER_SCK) || \
+        !defined(PAD_DRIVER_SPI) || !defined(PAD_DRIVER_RX) || !defined(DRIVER_SERCOM) || \
+        !defined(PIN_W5500_CS)
+        #error "BOARD_CUSTOM: a required macro is not defined by the board header (see boardsDef.h)"
+    #endif
+    #if defined(DRIVER_L6470) == defined(DRIVER_POWERSTEP01)
+        #error "BOARD_CUSTOM: define exactly one of DRIVER_L6470 and DRIVER_POWERSTEP01"
+    #endif
+    #if NUM_OF_MOTOR < 1 || NUM_OF_MOTOR > 8
+        #error "BOARD_CUSTOM: NUM_OF_MOTOR must be 1 to 8"
+    #endif
+    #if defined(HAVE_BRAKE) || defined(HAVE_LIMIT_ADC) || defined(HAVE_DIP_SW_SPI)
+        #error "BOARD_CUSTOM: HAVE_BRAKE, HAVE_LIMIT_ADC and HAVE_DIP_SW_SPI are not supported"
+    #endif
+    #if defined(HAVE_DIP_SW) && !defined(DIP_SW_DIGITS)
+        #error "BOARD_CUSTOM: HAVE_DIP_SW needs DIP_SW_DIGITS and dipSwPin[]"
+    #endif
+    #if !defined(HAVE_DIP_SW) && !defined(ID)
+        #error "BOARD_CUSTOM: define ID (the board ID) when there is no DIP switch"
+    #endif
+    #if defined(PIN_DRIVER_RESET) && !defined(DRIVER_RESET_PIN_OPERATION_STATE)
+        #error "BOARD_CUSTOM: PIN_DRIVER_RESET needs DRIVER_RESET_PIN_OPERATION_STATE"
+    #endif
+    #if defined(PIN_W5500_RESET) && !defined(W5500_RESET_PIN_OPERATION_STATE)
+        #error "BOARD_CUSTOM: PIN_W5500_RESET needs W5500_RESET_PIN_OPERATION_STATE"
+    #endif
+    #if defined(HAVE_SD) && !defined(PIN_SD_CS)
+        #error "BOARD_CUSTOM: HAVE_SD needs PIN_SD_CS"
+    #endif
 #endif
 
 #endif

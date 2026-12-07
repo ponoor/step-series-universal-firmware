@@ -37,6 +37,39 @@ powerSTEP stepper[] = {
 AutoDriver stepper[] = {
     AutoDriver(1, PIN_DRIVER_CS, PIN_DRIVER_RESET),
     AutoDriver(0, PIN_DRIVER_CS, PIN_DRIVER_RESET)};
+#elif defined(BOARD_CUSTOM)
+// The driver libraries keep the reset pin but do not use it; -1 when the MCU does not
+// drive the driver reset.
+#ifdef PIN_DRIVER_RESET
+#define CUSTOM_DRIVER_RESET_PIN PIN_DRIVER_RESET
+#else
+#define CUSTOM_DRIVER_RESET_PIN (-1)
+#endif
+#define CUSTOM_STEPPER(position) MotorDriver(position, PIN_DRIVER_CS, CUSTOM_DRIVER_RESET_PIN)
+// stepper[0] is the last position of the daisy chain, as on the boards above.
+MotorDriver stepper[] = {
+#if NUM_OF_MOTOR > 7
+    CUSTOM_STEPPER(7),
+#endif
+#if NUM_OF_MOTOR > 6
+    CUSTOM_STEPPER(6),
+#endif
+#if NUM_OF_MOTOR > 5
+    CUSTOM_STEPPER(5),
+#endif
+#if NUM_OF_MOTOR > 4
+    CUSTOM_STEPPER(4),
+#endif
+#if NUM_OF_MOTOR > 3
+    CUSTOM_STEPPER(3),
+#endif
+#if NUM_OF_MOTOR > 2
+    CUSTOM_STEPPER(2),
+#endif
+#if NUM_OF_MOTOR > 1
+    CUSTOM_STEPPER(1),
+#endif
+    CUSTOM_STEPPER(0)};
 #endif
 
 void initDipSw()
@@ -60,7 +93,7 @@ void initDipSw()
     pinMode(PIN_DIPSW_SCK, OUTPUT);
     pinMode(PIN_DIPSW_LATCH, OUTPUT);
     digitalWrite(PIN_DIPSW_LATCH, HIGH);
-#elif defined(STEP100_R1) || defined(STEP200_R1)
+#elif defined(STEP100_R1) || defined(STEP200_R1) || defined(BOARD_CUSTOM)
     #ifdef HAVE_DIP_SW
     for (uint8_t i = 0; i < DIP_SW_DIGITS; i++)
     {
@@ -197,7 +230,7 @@ uint8_t getMyId()
         digitalWrite(PIN_DIPSW_SCK, LOW);
     }
     _id = shiftInByte >> 16;
-#elif defined(STEP100_R1) || defined(STEP200_R1)
+#elif defined(STEP100_R1) || defined(STEP200_R1) || defined(BOARD_CUSTOM)
     #ifndef HAVE_DIP_SW
     _id = ID;
     #else

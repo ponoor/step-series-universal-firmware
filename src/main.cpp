@@ -64,17 +64,24 @@ void setup()
 #ifdef PIN_SD_DETECT
     pinMode(PIN_SD_DETECT, INPUT_PULLUP);
 #endif
+#elif defined(PIN_SD_CS)
+    // A card slot the firmware does not use (e.g. on an Ethernet shield): keep its CS high
+    // so that a card does not answer on the SPI bus of the W5500.
+    digitalWrite(PIN_SD_CS, HIGH);
+    pinMode(PIN_SD_CS, OUTPUT);
 #endif
     pinMode(PIN_DRIVER_CS, OUTPUT);
     pinMode(PIN_DRIVER_MOSI, OUTPUT);
     pinMode(PIN_DRIVER_MISO, INPUT);
     pinMode(PIN_DRIVER_SCK, OUTPUT);
+#ifdef PIN_DRIVER_RESET // a custom board may leave the driver reset to the MCU reset
     pinMode(PIN_DRIVER_RESET, OUTPUT);
 
     digitalWrite(PIN_DRIVER_RESET, DRIVER_RESET_PIN_OPERATION_STATE);
     digitalWrite(PIN_DRIVER_RESET, !DRIVER_RESET_PIN_OPERATION_STATE);
     delay(10);
     digitalWrite(PIN_DRIVER_RESET, DRIVER_RESET_PIN_OPERATION_STATE);
+#endif
     digitalWrite(PIN_DRIVER_CS, HIGH);
     driverSPI.begin();
     pinPeripheral(PIN_DRIVER_MISO, EPIO_DRIVER_MISO);

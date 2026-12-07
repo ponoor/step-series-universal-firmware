@@ -17,7 +17,13 @@ Firmware for the OSC (Open Sound Control) stepper motor drivers [STEP400](https:
 | STEP100 (Arduino Zero + [X-NUCLEO-IHM03A1](https://www.st.com/en/ecosystems/x-nucleo-ihm03a1.html) + Ethernet shield) | PowerSTEP01 | 1 | `step100` | Builds; not tested since v2.1.0 |
 | STEP200 (Arduino Zero + [X-NUCLEO-IHM02A1](https://www.st.com/en/ecosystems/x-nucleo-ihm02a1.html) + Ethernet shield) | L6470 | 2 | `step200` | Builds; not tested since v2.1.0 |
 
-Prototype boards (STEP400 proto R3/R4, STEP800 proto R1/R3) are still defined in `src/boardsDef.h` but are not maintained. STEP100/200 documents: [ponoor.com/en/docs/step100-200](https://ponoor.com/en/docs/step100-200/).
+Prototype boards of STEP400 and STEP800 are not maintained and not tested. Their PlatformIO environments (`step400_proto_r4`, `step400_proto_r3`, `step800_proto_r3`, `step800_proto_r1`) are hidden by default: to use them, remove the `;` in front of `platformio_prototypes.ini` under `extra_configs` in `platformio.ini`. STEP100/200 documents: [ponoor.com/en/docs/step100-200](https://ponoor.com/en/docs/step100-200/).
+
+### Custom boards
+
+A board that is not listed here (e.g. a hand-made board with an Arduino Zero and an Ethernet shield) can be defined outside this repository, without changing the firmware. Build with `-D BOARD_CUSTOM` and put the board definition in `board_custom.h` on the include path (or name another header with `-D BOARD_CUSTOM_HEADER`). The header defines the same macros as a board in `src/boardsDef.h`; the required and optional ones are listed there at `BOARD_CUSTOM`. The driver reset pin may be left out when the driver reset is not driven by the MCU. The brake, the ADC limit inputs and the shift-register DIP switch are not supported.
+
+[examples/custom_board](examples/custom_board) is a complete PlatformIO project, and shows how to keep the board in your own repository with this firmware as a git submodule.
 
 ## Updating the firmware
 
@@ -60,6 +66,7 @@ Without editing the file, you can also pick the environment each time: `pio run 
 
 - If you had uncommented a board in `boardsDef.h` for an earlier version, comment it out again. A board defined in both places does not compile.
 - The environment `zeroUSB` of earlier versions is kept and builds STEP400.
+- For a prototype board, enable its environment first (see [Supported boards](#supported-boards)).
 - With more than one board connected, add the port to the environment, e.g. `upload_port = /dev/cu.usbmodem1101` under `[env:step800]`.
 
 ### Arduino IDE

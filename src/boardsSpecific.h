@@ -13,15 +13,9 @@
 #include "globals.h"
 #include "utils.h"
 
-#ifdef STEP400_R1
-#elif defined(STEP400_PROTO_R4)
-#elif defined(STEP800_R1)
+// The shift register (DIP switch and brake outputs) of STEP800 is on its own SPI.
+#if defined(STEP800_R1) || defined(STEP800_PROTO_R3)
 extern SPIClassSAMD shiftRegisterSPI;
-#elif defined(STEP800_PROTO_R3)
-extern SPIClassSAMD shiftRegisterSPI;
-#elif defined(STEP800_PROTO_R1)
-#elif defined(STEP100_R1)
-#elif defined(STEP200_R1)
 #endif
 
 void initDipSw();

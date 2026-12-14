@@ -9,14 +9,13 @@
 .vscode/ipch
 *.zip
 CLAUDE.md
-browser-config-tool-plan.md
+# Working documents of Claude (instructions, reports, plans)
+claude_docs/
 tmpclaude-*
 *.tmp
 *.tmp.*
 claude_temp_*
 platformio_local.ini
-TASK_*.md
-*-plan.md
 .DS_Store
 .claude/settings.local.json
 # HIL test bench (tools/hil)

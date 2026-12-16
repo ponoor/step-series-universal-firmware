@@ -25,6 +25,7 @@ These changes are visible to OSC clients, the config tool and configuration file
 - `TVAL` above 64 in a configuration file or `{` was written to the driver (127 is about 10 A).
 - `{` also reads the old key `goUnitlTimeout`, as the file does.
 - `{` with `{` or `}` inside a string (e.g. in `configName`) was cut off there.
+- USB serial `T`: `ocd` and `stall` were always `false`; they now show the flags of the last status read (a few ms old), also with the reports disabled.
 
 ### Added
 

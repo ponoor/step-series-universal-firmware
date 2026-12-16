@@ -4,6 +4,7 @@
 
 bool latchedReportPoll(LatchedReport &r, bool flagSet, bool enabled, uint32_t nowMs)
 {
+    r.flagNow = flagSet;
     if (!enabled)
     {
         r.pending = false;

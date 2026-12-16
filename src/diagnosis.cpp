@@ -703,8 +703,9 @@ void printStatusAsJson() {
 			obj["homeSwState"] = homeSwState[i];
 			obj["uvlo"] = uvloStatus[i];
 			obj["thermalStatus"] = thermalStatus[i];
-			obj["ocd"] = false;
-			obj["stall"] = false;
+			// The flags of the last status read (latched in the driver since the read before)
+			obj["ocd"] = overCurrentReport[i].flagNow;
+			obj["stall"] = stallReport[i].flagNow;
 #if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
 			obj["limitSwState"] = limitSwState[i];
 #endif

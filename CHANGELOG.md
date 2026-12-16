@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Behavior changes
+
+These changes are visible to OSC clients, the config tool and configuration files.
+
+- The board keeps a copy of the saved settings, separate from the running values. `/saveConfig` and `{` (USB serial) write this copy. The set commands of OSC change both, so `/saveConfig` still saves the values set by OSC. Values that the firmware changes by itself are no longer saved: the reports switched off by the servo mode, KVAL_HOLD / TVAL_HOLD raised for the brake release, the microstep lowered to 1/16 by the current mode, and the address set by `/setDestIp` (`destIp` of the file stays).
+- `{` changes the saved settings only; the running board applies them after a reboot, as its reply says. Before, many of them took effect at once (e.g. `destIp`, the reports, `electromagnetBrakeEnable`), and `/resetMotorDriver` wrote the new motor settings to the drivers. Without a card, or when the save fails, `{` changes nothing.
+- Configuration file and `{`: values out of range are clamped to the range of the OSC commands (e.g. TVAL to 64, KVAL to 255) instead of wrapping around (file) or being ignored (`{`). Values of the wrong type are ignored. Booleans also accept `0` / `1`, integers also a number without a fraction (`16.0`). The reply of `{` lists what was clamped or ignored in `warnings`; for the card file, `s` of the USB serial lists it.
+- `{` replies `"result":"error"` and saves nothing if a section cannot be parsed. Only the `network` section was checked.
+
+### Fixed
+
+- `homingDirection` `true` (written by `/saveConfig` and the config tool) was read as the default (REV) at the next boot, so homing ran in the other direction.
+- After `/setDestIp`, a save wrote `canSendMsgBeforeDestIp` `true` to the card; `{` with `false` stopped the replies until the next `/setDestIp`.
+- `TVAL` above 64 in a configuration file or `{` was written to the driver (127 is about 10 A).
+- `{` also reads the old key `goUnitlTimeout`, as the file does.
+- `{` with `{` or `}` inside a string (e.g. in `configName`) was cut off there.
+
 ### Added
 
 - Custom boards: a board defined outside this repository is built with `-D BOARD_CUSTOM` and a header `board_custom.h` (or the header named by `-D BOARD_CUSTOM_HEADER`) that defines the board macros of `src/boardsDef.h`. The macros are checked at compile time. The driver reset pin (`PIN_DRIVER_RESET`) is optional for such a board; without it the driver is set up by the software reset only, as at every start. A card slot that is not used can be given by `PIN_SD_CS` alone; its CS is kept high. Example: `examples/custom_board` (Arduino Zero, Ethernet Shield 2, one L6470). The firmware of the products is unchanged.

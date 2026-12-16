@@ -40,11 +40,11 @@ void receiveFilename();
 void rebootBoard();
 
 // Shared config serialization (writes all sections except "board" to any Print stream)
-void serializeConfigSectionsTo(Print& out);
+void serializeConfigSectionsTo(Print& out); // the saved settings (cfg)
+void serializeConfigSectionsTo(Print& out, const ConfigSettings& c, const String& name);
 
 // SD save helpers
-void saveRawConfigToSd(const char* json, size_t len); // diagnostic-only, kept for reference
-void saveCurrentConfigAsJson();   // Web Serial: re-serialize globals → SD, respond with JSON
+bool saveCurrentConfigAsJson(const ConfigSettings& c, const String& name, const ConfigWarnings& warnings); // Web Serial: c → SD, respond with JSON
 void saveCurrentConfigToSd();     // OSC /saveConfig: same write, respond with OSC
 
 #endif

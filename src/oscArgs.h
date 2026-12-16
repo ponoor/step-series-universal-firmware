@@ -7,9 +7,10 @@
 //      valid IDs; the handler tells those, this check only keeps the value from being
 //      truncated to uint8_t)
 //   n  number: OSC int or float, not NaN / infinity
+//   i  integer: as n, and a float must be within int32 (the handler converts it to int)
 //   b  boolean-like: a number, or OSC true / false
 //   s  string
-//   L  one number per motor (motorCount of them)
+//   L  one integer (as i) per motor (motorCount of them)
 // Arguments after the last one in the list are ignored.
 
 #ifndef _OSCARGS_h

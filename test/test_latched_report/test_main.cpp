@@ -116,10 +116,20 @@ void test_wrap_of_millis()
     TEST_ASSERT_TRUE(sent[2] < t0); // past the wrap
 }
 
+void test_flag_of_the_last_read()
+{
+    LatchedReport r = {};
+    latchedReportPoll(r, true, false, 0); // kept while the report is disabled
+    TEST_ASSERT_TRUE(r.flagNow);
+    latchedReportPoll(r, false, true, 5);
+    TEST_ASSERT_FALSE(r.flagNow);
+}
+
 int main(int argc, char **argv)
 {
     UNITY_BEGIN();
     RUN_TEST(test_first_detection_is_sent_at_once);
+    RUN_TEST(test_flag_of_the_last_read);
     RUN_TEST(test_continuous_condition_every_200_ms);
     RUN_TEST(test_second_detection_waits_for_the_interval);
     RUN_TEST(test_several_detections_in_the_interval_give_one_report);

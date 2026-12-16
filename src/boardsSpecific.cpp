@@ -271,8 +271,11 @@ void checkLimitSw()
         if (limitSwState[i] != t)
         {
             limitSwState[i] = !limitSwState[i];
+            // Stops in the HardStop mode, and when motion on the switch is prohibited and the
+            // motor runs toward it (!homingDirection, as servoSwitchBlocks()).
             // Not to a HiZ motor: HardStop would energize it.
-            if (limitSwState[i] && (limitSwMode[i] == SW_HARD_STOP) && !HiZ[i])
+            if (limitSwState[i] && !HiZ[i] &&
+                ((limitSwMode[i] == SW_HARD_STOP) || (bProhibitMotionOnLimitSw[i] && (dir[i] != homingDirection[i]))))
             {
                 stepper[i].hardStop();
             }

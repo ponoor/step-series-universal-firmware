@@ -44,12 +44,18 @@
     #define STEP400_R1
 #endif
 
+#if (defined(STEP400_R1) + defined(STEP800_R1) + defined(STEP100_R1) + defined(STEP200_R1) + \
+     defined(STEP400_PROTO_R4) + defined(STEP400_PROTO_R3) + defined(STEP800_PROTO_R3) + \
+     defined(STEP800_PROTO_R1) + defined(BOARD_CUSTOM)) > 1
+    #error "More than one board is selected (boardsDef.h / -D flags): select one"
+#endif
+
 // Uncomment this line if the board is M0 with Zero bootloader (Swap D2 and D4) 
 // Only work for STEP100/STEP200
 // #define MZERO_WITH_ZERO_BOOTLOADER
 
 // Common version number
-const uint8_t firmwareVersion[3] = {2,2,0};
+const uint8_t firmwareVersion[3] = {2,3,0};
 
 #ifdef STEP400_R1
     #define PRODUCT_NAME    "STEP400"

@@ -154,6 +154,26 @@ void test_list()
     TEST_ASSERT_EQUAL(OSC_ARGS_MISSING, check("L", 4));
 }
 
+// getInt() converts to int: a float outside int32 is refused, a float parameter is not
+void test_integer_args()
+{
+    const float ng[] = {2147483648.0f, -2147483904.0f, 1e20f};
+    for (float f : ng)
+    {
+        decode(Packet().str("/move").str(",if").i32(1).f32(f));
+        TEST_ASSERT_EQUAL(OSC_ARGS_WRONG_TYPE, check("mi"));
+        TEST_ASSERT_EQUAL(OSC_ARGS_OK, check("mn"));
+        decode(Packet().str("/setTargetPositionList").str(",if").i32(1).f32(f));
+        TEST_ASSERT_EQUAL(OSC_ARGS_WRONG_TYPE, check("L", 2));
+    }
+    const float ok[] = {-2147483648.0f, 2147483520.0f, -1.5f};
+    for (float f : ok)
+    {
+        decode(Packet().str("/move").str(",if").i32(1).f32(f));
+        TEST_ASSERT_EQUAL(OSC_ARGS_OK, check("mi"));
+    }
+}
+
 // ---- the table -------------------------------------------------------------------
 
 struct Entry
@@ -177,7 +197,7 @@ void test_table_specs_are_valid()
     {
         TEST_ASSERT_NOT_NULL_MESSAGE(table[i].args, table[i].address);
         for (const char *p = table[i].args; *p; p++)
-            TEST_ASSERT_NOT_EQUAL_MESSAGE(nullptr, strchr("mnbsL", *p), table[i].address);
+            TEST_ASSERT_NOT_EQUAL_MESSAGE(nullptr, strchr("minbsL", *p), table[i].address);
         // the motor ID is the first argument when there is one (except set/get without)
         const char *m = strchr(table[i].args, 'm');
         if (m)
@@ -193,14 +213,14 @@ void test_table_known_entries()
                 return table[i].args;
         return nullptr;
     };
-    TEST_ASSERT_EQUAL_STRING("mnnnn", spec("/setKval"));
+    TEST_ASSERT_EQUAL_STRING("miiii", spec("/setKval"));
     TEST_ASSERT_EQUAL_STRING("mnnn", spec("/setSpeedProfile"));
     TEST_ASSERT_EQUAL_STRING("L", spec("/setTargetPositionList"));
     TEST_ASSERT_EQUAL_STRING("s", spec("/setConfigName"));
     TEST_ASSERT_EQUAL_STRING("mbb", spec("/releaseSw"));
     TEST_ASSERT_EQUAL_STRING("m", spec("/getPosition"));
     TEST_ASSERT_EQUAL_STRING("", spec("/getVersion"));
-    TEST_ASSERT_EQUAL_STRING("mnn", spec("/setElPos"));
+    TEST_ASSERT_EQUAL_STRING("mii", spec("/setElPos"));
 }
 
 int main(int, char **)
@@ -214,6 +234,7 @@ int main(int, char **)
     RUN_TEST(test_motor_id_range);
     RUN_TEST(test_bool_like);
     RUN_TEST(test_list);
+    RUN_TEST(test_integer_args);
     RUN_TEST(test_table_specs_are_valid);
     RUN_TEST(test_table_known_entries);
     return UNITY_END();

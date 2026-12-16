@@ -18,6 +18,7 @@ uint32_t RXL_blinkStartTime, TXL_blinkStartTime;
 SdFat sd;
 char configFilename[MAX_CONFIG_FILENAME] = "/config.txt";
 String configName;
+String cfgConfigName;
 String configTargetProduct;
 bool sdInitializeSucceeded = false;
 bool configFileOpenSucceeded = false;
@@ -41,23 +42,25 @@ const char *const commandErrorText[] = {
     "BrakeEngagedOnHiZ",
     "ServoModeCancelledOnHiZ",
     "MotorNotHiZ",
-    "MotorNotStopped"
+    "MotorNotStopped",
+    "ArgumentOutOfRange"
 };
 static_assert(sizeof(commandErrorText) / sizeof(commandErrorText[0]) == ERROR_COUNT,
               "commandErrorText must have one entry per error code");
 
 // Network
 uint8_t mac[] = { 0x60, 0x95, 0xCE, 0x10, 0x06, 0x00 },
-mac_from_config[],
+bootIpLast,
+bootMacLast,
 myId = 0;
+uint16_t bootOutPort;
 IPAddress
     myIp(10, 0, 0, 100),
-    myIp_from_config,
     destIp(10, 0, 0, 10),
     dns(10, 0, 0, 1),
     gateway(10, 0, 0, 1),
     subnet(255, 255, 255, 0);
-unsigned int outPort, outPort_from_config;
+unsigned int outPort;
 unsigned int inPort;
 StepUdp Udp;
 boolean

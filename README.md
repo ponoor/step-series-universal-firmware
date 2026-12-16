@@ -33,12 +33,12 @@ STEP400 and STEP800 are updated through the USB bootloader: build and upload wit
 
 ## Configuration tool
 
-`index.html` is the STEP Series Config Tool, a single HTML page that runs in Chrome or Edge (it uses the Web Serial API).
+The STEP Series Config Tool is a web page that runs in Chrome or Edge (it uses the Web Serial API): https://ponoor.com/tools/step-config/
 
 - Connect to a board over USB, read the current configuration, edit it, save it to the board's microSD card (the board applies it after a reboot), reboot the board, and watch its status.
 - Load and save configuration files on your computer without a board (works in any browser).
 
-Open the file locally in the browser. It replaces the earlier offline configuration tools for STEP400 and STEP800.
+It replaces the earlier offline configuration tools for STEP400 and STEP800.
 
 ## Building
 
@@ -96,6 +96,7 @@ The OSC parser and the watchdog are part of the firmware; the CNMAT OSC library 
 
 | Firmware | Ponoor L6470 / PowerSTEP01 Library |
 | --- | --- |
+| 2.3.0 | 1.2.0 |
 | 2.2.0 | 1.2.0 |
 | 2.1.0 and earlier | 1.1.x |
 
@@ -105,7 +106,6 @@ The OSC parser and the watchdog are part of the firmware; the CNMAT OSC library 
 src/          firmware sources
 test/         host unit tests (pio test -e native)
 tools/hil/    hardware-in-the-loop test bench (see tools/hil/README.md)
-index.html    configuration tool
 ```
 
 - Host unit tests: `pio test -e native` (OSC parsing and routing, argument checks, brake state machine, and other logic without hardware).

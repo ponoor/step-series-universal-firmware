@@ -13,6 +13,7 @@
 #include "perfStats.h"
 #include "resetCause.h"
 #include "hilProbe.h"
+#include "loadConfig.h"
 
 // Receive buffer with guard bytes for oscRouteMatches(), see oscRouter.h
 static uint8_t oscRxStorage[OSC_RX_GUARD_BEFORE + OSC_RX_BUFFER_SIZE + OSC_RX_GUARD_AFTER];
@@ -119,17 +120,30 @@ bool isCorrectMotorId(uint8_t motorID)
 
 // For a command with a value to check (the arguments are present, see validateOscArgs()):
 // true if it may be applied. A motor ID that is neither a motor nor 255 gets
-// MotorIdNotMatch, a value out of range CommandIgnored (as /setBrakeTransitionDuration).
+// MotorIdNotMatch, a value out of range ArgumentOutOfRange (once for each motor with 255).
 static bool acceptTarget(uint8_t motorID, bool valueValid)
 {
     if (!isCorrectMotorId(motorID) && motorID != MOTOR_ID_ALL)
         return false;
     if (!valueValid)
     {
-        sendCommandError(motorID, ERROR_COMMAND_IGNORED);
+        if (motorID == MOTOR_ID_ALL)
+        {
+            for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
+                sendCommandError(i + MOTOR_ID_FIRST, ERROR_ARGUMENT_OUT_OF_RANGE);
+        }
+        else
+        {
+            sendCommandError(motorID, ERROR_ARGUMENT_OUT_OF_RANGE);
+        }
         return false;
     }
     return true;
+}
+
+static bool inRange(int32_t value, int32_t max)
+{
+    return 0 <= value && value <= max;
 }
 
 // Write conditions of the driver registers (the register map of the datasheets):
@@ -229,6 +243,7 @@ void setConfigName(OscMessage &msg)
         char buf[len + 1];
         msg.getString(0, buf, len + 1);
         configName = buf;
+        cfgConfigName = configName;
     }
 }
 
@@ -324,7 +339,7 @@ void saveConfig(OscMessage &msg)
 
 void reportError(OscMessage &msg)
 {
-    reportErrors = getBool(msg, 0);
+    reportErrors = cfg.reportErrors = getBool(msg, 0);
 }
 
 void enableBusyReport(OscMessage &msg)
@@ -333,13 +348,13 @@ void enableBusyReport(OscMessage &msg)
     bool bEnable = getBool(msg, 1);
     if (isCorrectMotorId(motorID))
     {
-        reportBUSY[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportBUSY[motorID - MOTOR_ID_FIRST] = cfg.reportBUSY[motorID - MOTOR_ID_FIRST] = bEnable;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportBUSY[i] = bEnable;
+            reportBUSY[i] = cfg.reportBUSY[i] = bEnable;
         }
     }
 }
@@ -350,13 +365,13 @@ void enableHizReport(OscMessage &msg)
     bool bEnable = getBool(msg, 1);
     if (isCorrectMotorId(motorID))
     {
-        reportHiZ[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportHiZ[motorID - MOTOR_ID_FIRST] = cfg.reportHiZ[motorID - MOTOR_ID_FIRST] = bEnable;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportHiZ[i] = bEnable;
+            reportHiZ[i] = cfg.reportHiZ[i] = bEnable;
         }
     }
 }
@@ -366,13 +381,13 @@ void enableHomeSwReport(OscMessage &msg)
     bool bEnable = getBool(msg, 1);
     if (isCorrectMotorId(motorID))
     {
-        reportHomeSwStatus[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportHomeSwStatus[motorID - MOTOR_ID_FIRST] = cfg.reportHomeSwStatus[motorID - MOTOR_ID_FIRST] = bEnable;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportHomeSwStatus[i] = bEnable;
+            reportHomeSwStatus[i] = cfg.reportHomeSwStatus[i] = bEnable;
         }
     }
 }
@@ -383,13 +398,13 @@ void enableLimitSwReport(OscMessage &msg)
     bool bEnable = getBool(msg, 1);
     if (isCorrectMotorId(motorID))
     {
-        reportLimitSwStatus[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportLimitSwStatus[motorID - MOTOR_ID_FIRST] = cfg.reportLimitSwStatus[motorID - MOTOR_ID_FIRST] = bEnable;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportLimitSwStatus[i] = bEnable;
+            reportLimitSwStatus[i] = cfg.reportLimitSwStatus[i] = bEnable;
         }
     }
 }
@@ -401,13 +416,13 @@ void enableDirReport(OscMessage &msg)
     bool bEnable = getBool(msg, 1);
     if (isCorrectMotorId(motorID))
     {
-        reportDir[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportDir[motorID - MOTOR_ID_FIRST] = cfg.reportDir[motorID - MOTOR_ID_FIRST] = bEnable;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportDir[i] = bEnable;
+            reportDir[i] = cfg.reportDir[i] = bEnable;
         }
     }
 }
@@ -417,13 +432,13 @@ void enableMotorStatusReport(OscMessage &msg)
     bool bEnable = getBool(msg, 1);
     if (isCorrectMotorId(motorID))
     {
-        reportMotorStatus[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportMotorStatus[motorID - MOTOR_ID_FIRST] = cfg.reportMotorStatus[motorID - MOTOR_ID_FIRST] = bEnable;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportMotorStatus[i] = bEnable;
+            reportMotorStatus[i] = cfg.reportMotorStatus[i] = bEnable;
         }
     }
 }
@@ -433,13 +448,13 @@ void enableSwEventReport(OscMessage &msg)
     bool bEnable = getBool(msg, 1);
     if (isCorrectMotorId(motorID))
     {
-        reportSwEvn[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportSwEvn[motorID - MOTOR_ID_FIRST] = cfg.reportSwEvn[motorID - MOTOR_ID_FIRST] = bEnable;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportSwEvn[i] = bEnable;
+            reportSwEvn[i] = cfg.reportSwEvn[i] = bEnable;
         }
     }
 }
@@ -449,13 +464,13 @@ void enableUvloReport(OscMessage &msg)
     bool bEnable = getBool(msg, 1);
     if (isCorrectMotorId(motorID))
     {
-        reportUVLO[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportUVLO[motorID - MOTOR_ID_FIRST] = cfg.reportUVLO[motorID - MOTOR_ID_FIRST] = bEnable;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportUVLO[i] = bEnable;
+            reportUVLO[i] = cfg.reportUVLO[i] = bEnable;
         }
     }
 }
@@ -465,13 +480,13 @@ void enableThermalStatusReport(OscMessage &msg)
     bool bEnable = getBool(msg, 1);
     if (isCorrectMotorId(motorID))
     {
-        reportThermalStatus[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportThermalStatus[motorID - MOTOR_ID_FIRST] = cfg.reportThermalStatus[motorID - MOTOR_ID_FIRST] = bEnable;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportThermalStatus[i] = bEnable;
+            reportThermalStatus[i] = cfg.reportThermalStatus[i] = bEnable;
         }
     }
 }
@@ -482,7 +497,7 @@ void enableOverCurrentReport(OscMessage &msg)
     // A detection pending while the report is disabled is not sent later.
     if (isCorrectMotorId(motorID))
     {
-        reportOCD[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportOCD[motorID - MOTOR_ID_FIRST] = cfg.reportOCD[motorID - MOTOR_ID_FIRST] = bEnable;
         if (!bEnable)
             latchedReportCancel(overCurrentReport[motorID - MOTOR_ID_FIRST]);
     }
@@ -490,7 +505,7 @@ void enableOverCurrentReport(OscMessage &msg)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportOCD[i] = bEnable;
+            reportOCD[i] = cfg.reportOCD[i] = bEnable;
             if (!bEnable)
                 latchedReportCancel(overCurrentReport[i]);
         }
@@ -503,7 +518,7 @@ void enableStallReport(OscMessage &msg)
     // A detection pending while the report is disabled is not sent later.
     if (isCorrectMotorId(motorID))
     {
-        reportStall[motorID - MOTOR_ID_FIRST] = bEnable;
+        reportStall[motorID - MOTOR_ID_FIRST] = cfg.reportStall[motorID - MOTOR_ID_FIRST] = bEnable;
         if (!bEnable)
             latchedReportCancel(stallReport[motorID - MOTOR_ID_FIRST]);
     }
@@ -511,7 +526,7 @@ void enableStallReport(OscMessage &msg)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            reportStall[i] = bEnable;
+            reportStall[i] = cfg.reportStall[i] = bEnable;
             if (!bEnable)
                 latchedReportCancel(stallReport[i]);
         }
@@ -530,11 +545,11 @@ void setPositionReportInterval(OscMessage &msg)
     if (isCorrectMotorId(motorID))
     {
         reportPosition[motorID - MOTOR_ID_FIRST] = bEnable;
-        reportPositionInterval[motorID - MOTOR_ID_FIRST] = interval;
+        reportPositionInterval[motorID - MOTOR_ID_FIRST] = cfg.reportPositionInterval[motorID - MOTOR_ID_FIRST] = interval;
         if (bEnable)
         {
             reportPositionList = false;
-            reportPositionListInterval = 0; // else loadConfig() makes the list report again
+            reportPositionListInterval = cfg.reportPositionListInterval = 0; // else loadConfig() makes the list report again
         }
     }
     else if (motorID == MOTOR_ID_ALL)
@@ -542,12 +557,12 @@ void setPositionReportInterval(OscMessage &msg)
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             reportPosition[i] = bEnable;
-            reportPositionInterval[i] = interval;
+            reportPositionInterval[i] = cfg.reportPositionInterval[i] = interval;
         }
         if (bEnable)
         {
             reportPositionList = false;
-            reportPositionListInterval = 0;
+            reportPositionListInterval = cfg.reportPositionListInterval = 0;
         }
     }
 }
@@ -558,18 +573,18 @@ void setPositionListReportInterval(OscMessage &msg)
         interval = 0; // 0 disables the report
     if (interval > 0xFFFF)
     {
-        sendCommandError(MOTOR_ID_ALL, ERROR_COMMAND_IGNORED);
+        sendCommandError(MOTOR_ID_ALL, ERROR_ARGUMENT_OUT_OF_RANGE);
         return;
     }
     bool bEnable = interval > 0;
     reportPositionList = bEnable;
-    reportPositionListInterval = interval;
+    reportPositionListInterval = cfg.reportPositionListInterval = interval;
     if (bEnable)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             reportPosition[i] = false;
-            reportPositionInterval[i] = 0;
+            reportPositionInterval[i] = cfg.reportPositionInterval[i] = 0;
         }
     }
 }
@@ -778,20 +793,21 @@ void getStatusList(OscMessage &msg)
 void setMicrostepMode(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint8_t value = getInt(msg, 1);
-    value = constrain(value, STEP_FS, STEP_FS_128); // 0-7
+    const int32_t value = getInt(msg, 1);
+    if (!acceptTarget(motorID, inRange(value, STEP_FS_128))) // 0-7
+        return;
     // STEP_MODE: WH
     applyToMotors(motorID, WRITE_HIZ, [value](uint8_t i) {
 #ifdef DRIVER_POWERSTEP01
         // The current mode of the PowerSTEP01 goes up to 1/16 microstep.
         if (isCurrentMode[i] && value > STEP_SEL_1_16)
         {
-            sendCommandError(i + MOTOR_ID_FIRST, ERROR_COMMAND_IGNORED);
+            sendCommandError(i + MOTOR_ID_FIRST, ERROR_ARGUMENT_OUT_OF_RANGE);
             return;
         }
 #endif
         stepper[i].configStepMode(value);
-        microStepMode[i] = value;
+        microStepMode[i] = cfg.microStepMode[i] = value;
     });
 }
 
@@ -842,7 +858,7 @@ void setHomeSwMode(OscMessage &msg)
     // SW_MODE of CONFIG: WH
     applyToMotors(motorID, WRITE_HIZ, [value](uint8_t i) {
         stepper[i].setSwitchMode(value);
-        homeSwMode[i] = (value > 0);
+        homeSwMode[i] = cfg.homeSwMode[i] = (value > 0);
     });
 }
 #if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
@@ -872,13 +888,13 @@ void setLimitSwMode(OscMessage &msg)
     uint16_t switchMode = (getBool(msg, 1)) ? SW_USER : SW_HARD_STOP;
     if (isCorrectMotorId(motorID))
     {
-        limitSwMode[motorID - MOTOR_ID_FIRST] = switchMode > 0;
+        limitSwMode[motorID - MOTOR_ID_FIRST] = cfg.limitSwMode[motorID - MOTOR_ID_FIRST] = switchMode > 0;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            limitSwMode[i] = switchMode > 0;
+            limitSwMode[i] = cfg.limitSwMode[i] = switchMode > 0;
         }
     }
 }
@@ -909,16 +925,19 @@ void getHomingStatus(OscMessage &msg)
 void setStallThreshold(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
+    const int32_t threshold = getInt(msg, 1);
 #ifdef DRIVER_L6470
-    uint8_t threshold = getInt(msg, 1) & 0x7F; // 7bit
+    const int32_t maxThreshold = 0x7F; // 7bit
 #else
-    uint8_t threshold = getInt(msg, 1) & 0x1F; // 5bit
+    const int32_t maxThreshold = 0x1F; // 5bit
 #endif
+    if (!acceptTarget(motorID, inRange(threshold, maxThreshold)))
+        return;
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
         stepper[motorID].setParam(STALL_TH, threshold);
-        stallThreshold[motorID] = threshold;
+        stallThreshold[motorID] = cfg.stallThreshold[motorID] = threshold;
         getStallThreshold(motorID);
     }
     else if (motorID == MOTOR_ID_ALL)
@@ -926,7 +945,7 @@ void setStallThreshold(OscMessage &msg)
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             stepper[i].setParam(STALL_TH, threshold);
-            stallThreshold[i] = threshold;
+            stallThreshold[i] = cfg.stallThreshold[i] = threshold;
             getStallThreshold(i);
         }
     }
@@ -966,23 +985,26 @@ void getStallThreshold(OscMessage &msg)
 void setOverCurrentThreshold(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
+    const int32_t threshold = getInt(msg, 1);
 #ifdef DRIVER_L6470
-    uint8_t threshold = getInt(msg, 1) & 0xF; // 4bit
+    const int32_t maxThreshold = 0xF; // 4bit
 #else
-    uint8_t threshold = getInt(msg, 1) & 0x1F; // 5bit
+    const int32_t maxThreshold = 0x1F; // 5bit
 #endif
+    if (!acceptTarget(motorID, inRange(threshold, maxThreshold)))
+        return;
     if (isCorrectMotorId(motorID))
     {
         stepper[motorID - MOTOR_ID_FIRST].setParam(OCD_TH, threshold);
         getOverCurrentThreshold(motorID);
-        overCurrentThreshold[motorID - MOTOR_ID_FIRST] = threshold;
+        overCurrentThreshold[motorID - MOTOR_ID_FIRST] = cfg.overCurrentThreshold[motorID - MOTOR_ID_FIRST] = threshold;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             stepper[i].setParam(OCD_TH, threshold);
-            overCurrentThreshold[i] = threshold;
+            overCurrentThreshold[i] = cfg.overCurrentThreshold[i] = threshold;
             getOverCurrentThreshold(i + MOTOR_ID_FIRST);
         }
     }
@@ -1022,13 +1044,17 @@ void setLowSpeedOptimizeThreshold(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     float _lowSpdOptThreshold = getFloat(msg, 1);
+    if (!acceptTarget(motorID, _lowSpdOptThreshold >= 0.0f))
+        return;
+    _lowSpdOptThreshold = min(_lowSpdOptThreshold, CFG_MAX_MIN_SPEED);
     // MIN_SPEED (WS) is written only while the optimization is enabled
     applyToMotors(
         motorID, [](uint8_t i) { return lowSpeedOptimizeEnable[i] ? WRITE_STOPPED : WRITE_ALWAYS; },
         [_lowSpdOptThreshold](uint8_t i) {
-            lowSpeedOptimizeThreshold[i] = _lowSpdOptThreshold;
+            lowSpeedOptimizeThreshold[i] = cfg.lowSpeedOptimizeThreshold[i] = _lowSpdOptThreshold;
             if (lowSpeedOptimizeEnable[i])
                 stepper[i].setMinSpeed(_lowSpdOptThreshold);
+            getLowSpeedOptimizeThreshold(i);
         });
 }
 void getLowSpeedOptimizeThreshold(OscMessage &msg)
@@ -1068,7 +1094,7 @@ void enableLowSpeedOptimize(OscMessage &msg)
     // LSPD_OPT and MIN_SPEED: WS
     applyToMotors(motorID, WRITE_STOPPED, [state](uint8_t i) {
         stepper[i].setLoSpdOpt(state);
-        lowSpeedOptimizeEnable[i] = state;
+        lowSpeedOptimizeEnable[i] = cfg.lowSpeedOptimizeEnable[i] = state;
         if (state)
         {
             stepper[i].setMinSpeed(lowSpeedOptimizeThreshold[i]);
@@ -1090,10 +1116,10 @@ void setBemfParam(OscMessage &msg)
         fnSlpDec = constrain(getInt(msg, 4), 0, 255);
     // INT_SPD, ST_SLP, FN_SLP_ACC, FN_SLP_DEC: WH
     applyToMotors(motorID, WRITE_HIZ, [=](uint8_t i) {
-        intersectSpeed[i] = intSpeed;
-        startSlope[i] = stSlp;
-        accFinalSlope[i] = fnSlpAcc;
-        decFinalSlope[i] = fnSlpDec;
+        intersectSpeed[i] = cfg.intersectSpeed[i] = intSpeed;
+        startSlope[i] = cfg.startSlope[i] = stSlp;
+        accFinalSlope[i] = cfg.accFinalSlope[i] = fnSlpAcc;
+        decFinalSlope[i] = cfg.decFinalSlope[i] = fnSlpDec;
         stepper[i].setParam(INT_SPD, intersectSpeed[i]);
         stepper[i].setParam(ST_SLP, startSlope[i]);
         stepper[i].setParam(FN_SLP_ACC, accFinalSlope[i]);
@@ -1143,9 +1169,9 @@ void setDecayModeParam(OscMessage &msg)
         return;
     // T_FAST, TON_MIN, TOFF_MIN: WH
     applyToMotors(motorID, WRITE_HIZ, [=](uint8_t i) {
-        fastDecaySetting[i] = tFast;
-        minOnTime[i] = tOnMin;
-        minOffTime[i] = tOffMin;
+        fastDecaySetting[i] = cfg.fastDecaySetting[i] = tFast;
+        minOnTime[i] = cfg.minOnTime[i] = tOnMin;
+        minOffTime[i] = cfg.minOffTime[i] = tOffMin;
         stepper[i].setParam(T_FAST, fastDecaySetting[i]);
         stepper[i].setParam(TON_MIN, minOnTime[i]);
         stepper[i].setParam(TOFF_MIN, minOffTime[i]);
@@ -1198,7 +1224,7 @@ bool enableElectromagnetBrake(uint8_t motorId, bool bEnable)
     brakeStatus[motorId] = BRAKE_ENGAGED;
     PROBE_PULSE(6);
     brakeStatusFresh[motorId] = false;
-    electromagnetBrakeEnable[motorId] = bEnable;
+    electromagnetBrakeEnable[motorId] = cfg.electromagnetBrakeEnable[motorId] = bEnable;
     updateFaultBrakeWait();
     return true;
 }
@@ -1226,28 +1252,19 @@ void setBrakeTransitionDuration(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     int32_t duration = getInt(msg, 1);
-    const bool valid = (0 <= duration) && (duration <= 0xFFFF);
+    if (!acceptTarget(motorID, inRange(duration, 0xFFFF)))
+        return;
     if (isCorrectMotorId(motorID))
     {
-        if (!valid)
-        {
-            sendCommandError(motorID, ERROR_COMMAND_IGNORED);
-            return;
-        }
         motorID -= MOTOR_ID_FIRST;
-        brakeTransitionDuration[motorID] = duration;
+        brakeTransitionDuration[motorID] = cfg.brakeTransitionDuration[motorID] = duration;
         updateFaultBrakeWait();
     }
     else if (motorID == MOTOR_ID_ALL)
     {
-        if (!valid)
-        {
-            sendCommandError(motorID, ERROR_COMMAND_IGNORED);
-            return;
-        }
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            brakeTransitionDuration[i] = duration;
+            brakeTransitionDuration[i] = cfg.brakeTransitionDuration[i] = duration;
         }
         updateFaultBrakeWait();
     }
@@ -1302,13 +1319,13 @@ void setGoUntilTimeout(OscMessage &msg)
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
-        goUntilTimeout[motorID] = timeout;
+        goUntilTimeout[motorID] = cfg.goUntilTimeout[motorID] = timeout;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            goUntilTimeout[i] = timeout;
+            goUntilTimeout[i] = cfg.goUntilTimeout[i] = timeout;
         }
     }
 }
@@ -1336,13 +1353,13 @@ void setReleaseSwTimeout(OscMessage &msg)
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
-        releaseSwTimeout[motorID] = timeout;
+        releaseSwTimeout[motorID] = cfg.releaseSwTimeout[motorID] = timeout;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            releaseSwTimeout[i] = timeout;
+            releaseSwTimeout[i] = cfg.releaseSwTimeout[i] = timeout;
         }
     }
 }
@@ -1369,13 +1386,13 @@ void setHomingDirection(OscMessage &msg)
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
-        homingDirection[motorID] = dir;
+        homingDirection[motorID] = cfg.homingDirection[motorID] = dir;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            homingDirection[i] = dir;
+            homingDirection[i] = cfg.homingDirection[i] = dir;
         }
     }
 }
@@ -1403,13 +1420,13 @@ void setHomingSpeed(OscMessage &msg)
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
-        homingSpeed[motorID] = spd;
+        homingSpeed[motorID] = cfg.homingSpeed[motorID] = spd;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            homingSpeed[i] = spd;
+            homingSpeed[i] = cfg.homingSpeed[i] = spd;
         }
     }
 }
@@ -1436,13 +1453,13 @@ void setProhibitMotionOnHomeSw(OscMessage &msg)
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
-        bProhibitMotionOnHomeSw[motorID] = state;
+        bProhibitMotionOnHomeSw[motorID] = cfg.bProhibitMotionOnHomeSw[motorID] = state;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            bProhibitMotionOnHomeSw[i] = state;
+            bProhibitMotionOnHomeSw[i] = cfg.bProhibitMotionOnHomeSw[i] = state;
         }
     }
 }
@@ -1470,13 +1487,13 @@ void setProhibitMotionOnLimitSw(OscMessage &msg)
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
-        bProhibitMotionOnLimitSw[motorID] = state;
+        bProhibitMotionOnLimitSw[motorID] = cfg.bProhibitMotionOnLimitSw[motorID] = state;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            bProhibitMotionOnLimitSw[i] = state;
+            bProhibitMotionOnLimitSw[i] = cfg.bProhibitMotionOnLimitSw[i] = state;
         }
     }
 }
@@ -1512,10 +1529,10 @@ void setKval(uint8_t motorId, uint8_t hold, uint8_t run, uint8_t acc, uint8_t de
         stepper[motorId].setAccKVAL(acc);
         stepper[motorId].setDecKVAL(dec);
     }
-    kvalHold[motorId] = hold;
-    kvalRun[motorId] = run;
-    kvalAcc[motorId] = acc;
-    kvalDec[motorId] = dec;
+    kvalHold[motorId] = cfg.kvalHold[motorId] = hold;
+    kvalRun[motorId] = cfg.kvalRun[motorId] = run;
+    kvalAcc[motorId] = cfg.kvalAcc[motorId] = acc;
+    kvalDec[motorId] = cfg.kvalDec[motorId] = dec;
 }
 
 void setKval(OscMessage &msg)
@@ -1556,7 +1573,7 @@ void setHoldKval(OscMessage &msg)
         {
             stepper[motorId].setHoldKVAL(kvalInput);
         }
-        kvalHold[motorId] = kvalInput;
+        kvalHold[motorId] = cfg.kvalHold[motorId] = kvalInput;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
@@ -1568,7 +1585,7 @@ void setHoldKval(OscMessage &msg)
             {
                 stepper[i].setHoldKVAL(kvalInput);
             }
-            kvalHold[i] = kvalInput;
+            kvalHold[i] = cfg.kvalHold[i] = kvalInput;
         }
     }
 }
@@ -1586,7 +1603,7 @@ void setRunKval(OscMessage &msg)
         {
             stepper[motorId].setRunKVAL(kvalInput);
         }
-        kvalRun[motorId] = kvalInput;
+        kvalRun[motorId] = cfg.kvalRun[motorId] = kvalInput;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
@@ -1598,7 +1615,7 @@ void setRunKval(OscMessage &msg)
             {
                 stepper[i].setRunKVAL(kvalInput);
             }
-            kvalRun[i] = kvalInput;
+            kvalRun[i] = cfg.kvalRun[i] = kvalInput;
         }
     }
 }
@@ -1615,7 +1632,7 @@ void setAccKval(OscMessage &msg)
         {
             stepper[motorId].setAccKVAL(kvalInput);
         }
-        kvalAcc[motorId] = kvalInput;
+        kvalAcc[motorId] = cfg.kvalAcc[motorId] = kvalInput;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
@@ -1627,7 +1644,7 @@ void setAccKval(OscMessage &msg)
             {
                 stepper[i].setAccKVAL(kvalInput);
             }
-            kvalAcc[i] = kvalInput;
+            kvalAcc[i] = cfg.kvalAcc[i] = kvalInput;
         }
     }
 }
@@ -1644,7 +1661,7 @@ void setDecKval(OscMessage &msg)
         {
             stepper[motorId].setDecKVAL(kvalInput);
         }
-        kvalDec[motorId] = kvalInput;
+        kvalDec[motorId] = cfg.kvalDec[motorId] = kvalInput;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
@@ -1656,7 +1673,7 @@ void setDecKval(OscMessage &msg)
             {
                 stepper[i].setDecKVAL(kvalInput);
             }
-            kvalDec[i] = kvalInput;
+            kvalDec[i] = cfg.kvalDec[i] = kvalInput;
         }
     }
 }
@@ -1706,10 +1723,10 @@ void setTval(uint8_t motorId, uint8_t hold, uint8_t run, uint8_t acc, uint8_t de
         stepper[motorId].setAccTVAL(acc);
         stepper[motorId].setDecTVAL(dec);
     }
-    tvalHold[motorId] = hold;
-    tvalRun[motorId] = run;
-    tvalAcc[motorId] = acc;
-    tvalDec[motorId] = dec;
+    tvalHold[motorId] = cfg.tvalHold[motorId] = hold;
+    tvalRun[motorId] = cfg.tvalRun[motorId] = run;
+    tvalAcc[motorId] = cfg.tvalAcc[motorId] = acc;
+    tvalDec[motorId] = cfg.tvalDec[motorId] = dec;
 }
 void setTval(OscMessage &msg)
 {
@@ -1743,7 +1760,7 @@ void setHoldTval(OscMessage &msg)
         {
             stepper[motorID].setHoldTVAL(tvalInput);
         }
-        tvalHold[motorID] = tvalInput;
+        tvalHold[motorID] = cfg.tvalHold[motorID] = tvalInput;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
@@ -1753,7 +1770,7 @@ void setHoldTval(OscMessage &msg)
             {
                 stepper[i].setHoldTVAL(tvalInput);
             }
-            tvalHold[i] = tvalInput;
+            tvalHold[i] = cfg.tvalHold[i] = tvalInput;
         }
     }
 }
@@ -1769,7 +1786,7 @@ void setRunTval(OscMessage &msg)
         {
             stepper[motorID].setRunTVAL(tvalInput);
         }
-        tvalRun[motorID] = tvalInput;
+        tvalRun[motorID] = cfg.tvalRun[motorID] = tvalInput;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
@@ -1779,7 +1796,7 @@ void setRunTval(OscMessage &msg)
             {
                 stepper[i].setRunTVAL(tvalInput);
             }
-            tvalRun[i] = tvalInput;
+            tvalRun[i] = cfg.tvalRun[i] = tvalInput;
         }
     }
 }
@@ -1794,7 +1811,7 @@ void setAccTval(OscMessage &msg)
         {
             stepper[motorID].setAccTVAL(tvalInput);
         }
-        tvalAcc[motorID] = tvalInput;
+        tvalAcc[motorID] = cfg.tvalAcc[motorID] = tvalInput;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
@@ -1804,7 +1821,7 @@ void setAccTval(OscMessage &msg)
             {
                 stepper[i].setAccTVAL(tvalInput);
             }
-            tvalAcc[i] = tvalInput;
+            tvalAcc[i] = cfg.tvalAcc[i] = tvalInput;
         }
     }
 }
@@ -1819,7 +1836,7 @@ void setDecTval(OscMessage &msg)
         {
             stepper[motorID].setDecTVAL(tvalInput);
         }
-        tvalDec[motorID] = tvalInput;
+        tvalDec[motorID] = cfg.tvalDec[motorID] = tvalInput;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
@@ -1829,7 +1846,7 @@ void setDecTval(OscMessage &msg)
             {
                 stepper[i].setDecTVAL(tvalInput);
             }
-            tvalDec[i] = tvalInput;
+            tvalDec[i] = cfg.tvalDec[i] = tvalInput;
         }
     }
 }
@@ -1910,14 +1927,17 @@ void setSpeedProfile(OscMessage &msg)
     float _acc = getFloat(msg, 1);
     float _dec = getFloat(msg, 2);
     float _maxSpeed = getFloat(msg, 3);
+    if (!acceptTarget(motorID, _maxSpeed >= 0.0f))
+        return;
+    _maxSpeed = min(_maxSpeed, CFG_MAX_SPEED);
     // ACC, DEC: WS (MAX_SPEED: WR). Nothing is written to a motor that is running.
     applyToMotors(motorID, WRITE_STOPPED, [=](uint8_t i) {
         stepper[i].setAcc(_acc);
         stepper[i].setDec(_dec);
         stepper[i].setMaxSpeed(_maxSpeed);
-        acc[i] = _acc;
-        dec[i] = _dec;
-        maxSpeed[i] = _maxSpeed;
+        acc[i] = cfg.acc[i] = constrain(_acc, 0.0f, CFG_MAX_ACC);
+        dec[i] = cfg.dec[i] = constrain(_dec, 0.0f, CFG_MAX_DEC);
+        maxSpeed[i] = cfg.maxSpeed[i] = _maxSpeed;
     });
 }
 
@@ -1925,18 +1945,21 @@ void setMaxSpeed(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     float _maxSpeed = getFloat(msg, 1);
+    if (!acceptTarget(motorID, _maxSpeed >= 0.0f))
+        return;
+    _maxSpeed = min(_maxSpeed, CFG_MAX_SPEED);
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
         stepper[motorID].setMaxSpeed(_maxSpeed);
-        maxSpeed[motorID] = _maxSpeed;
+        maxSpeed[motorID] = cfg.maxSpeed[motorID] = _maxSpeed;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             stepper[i].setMaxSpeed(_maxSpeed);
-            maxSpeed[i] = _maxSpeed;
+            maxSpeed[i] = cfg.maxSpeed[i] = _maxSpeed;
         }
     }
 }
@@ -1945,11 +1968,14 @@ void setMinSpeed(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     float _minSpeed = getFloat(msg, 1);
+    if (!acceptTarget(motorID, _minSpeed >= 0.0f))
+        return;
+    _minSpeed = min(_minSpeed, CFG_MAX_MIN_SPEED);
     // MIN_SPEED (WS) is written only while the low speed optimization is disabled
     applyToMotors(
         motorID, [](uint8_t i) { return lowSpeedOptimizeEnable[i] ? WRITE_ALWAYS : WRITE_STOPPED; },
         [_minSpeed](uint8_t i) {
-            minSpeed[i] = _minSpeed;
+            minSpeed[i] = cfg.minSpeed[i] = _minSpeed;
             if (!lowSpeedOptimizeEnable[i])
             {
                 stepper[i].setMinSpeed(_minSpeed);
@@ -1984,18 +2010,21 @@ void setFullstepSpeed(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     float _fullStepSpeed = getFloat(msg, 1);
+    if (!acceptTarget(motorID, _fullStepSpeed >= 0.0f))
+        return;
+    _fullStepSpeed = min(_fullStepSpeed, CFG_MAX_FS_SPEED);
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
         stepper[motorID].setFullSpeed(_fullStepSpeed);
-        fullStepSpeed[motorID] = _fullStepSpeed;
+        fullStepSpeed[motorID] = cfg.fullStepSpeed[motorID] = _fullStepSpeed;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             stepper[i].setFullSpeed(_fullStepSpeed);
-            fullStepSpeed[i] = _fullStepSpeed;
+            fullStepSpeed[i] = cfg.fullStepSpeed[i] = _fullStepSpeed;
         }
     }
 }
@@ -2024,7 +2053,7 @@ void setAcc(OscMessage &msg)
     // ACC: WS
     applyToMotors(motorID, WRITE_STOPPED, [_acc](uint8_t i) {
         stepper[i].setAcc(_acc);
-        acc[i] = _acc;
+        acc[i] = cfg.acc[i] = constrain(_acc, 0.0f, CFG_MAX_ACC);
     });
 }
 void setDec(OscMessage &msg)
@@ -2034,47 +2063,54 @@ void setDec(OscMessage &msg)
     // DEC: WS
     applyToMotors(motorID, WRITE_STOPPED, [_dec](uint8_t i) {
         stepper[i].setDec(_dec);
-        dec[i] = _dec;
+        dec[i] = cfg.dec[i] = constrain(_dec, 0.0f, CFG_MAX_DEC);
     });
 }
 
 void setSpeedProfileRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t _accRaw = getInt(msg, 1);
-    uint16_t _decRaw = getInt(msg, 2);
-    uint16_t _maxSpeedRaw = getInt(msg, 3);
+    const int32_t _accRaw = getInt(msg, 1);
+    const int32_t _decRaw = getInt(msg, 2);
+    const int32_t _maxSpeedRaw = getInt(msg, 3);
+    if (!acceptTarget(motorID, inRange(_accRaw, 0x0FFF) && inRange(_decRaw, 0x0FFF) && inRange(_maxSpeedRaw, 0x03FF)))
+        return;
     // ACC, DEC: WS (MAX_SPEED: WR). The variables get the value of the Raw one (rawSpeed.h).
     applyToMotors(motorID, WRITE_STOPPED, [=](uint8_t i) {
         stepper[i].setAccRaw(_accRaw);
         stepper[i].setDecRaw(_decRaw);
         stepper[i].setMaxSpeedRaw(_maxSpeedRaw);
-        acc[i] = accFromRaw(_accRaw);
-        dec[i] = decFromRaw(_decRaw);
-        maxSpeed[i] = maxSpeedFromRaw(_maxSpeedRaw);
+        acc[i] = cfg.acc[i] = accFromRaw(_accRaw);
+        dec[i] = cfg.dec[i] = decFromRaw(_decRaw);
+        maxSpeed[i] = cfg.maxSpeed[i] = maxSpeedFromRaw(_maxSpeedRaw);
     });
 }
 
 void setMaxSpeedRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t t = getInt(msg, 1);
+    const int32_t t = getInt(msg, 1);
+    if (!acceptTarget(motorID, inRange(t, 0x03FF)))
+        return;
     // MAX_SPEED: WR
     applyToMotors(motorID, WRITE_ALWAYS, [t](uint8_t i) {
         stepper[i].setMaxSpeedRaw(t);
-        maxSpeed[i] = maxSpeedFromRaw(t);
+        maxSpeed[i] = cfg.maxSpeed[i] = maxSpeedFromRaw(t);
     });
 }
 void setMinSpeedRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t t = getInt(msg, 1) & 0x0FFF; // LSPD_OPT (bit 12) is set by /enableLowSpeedOptimize only
+    const int32_t t = getInt(msg, 1);
+    // 12 bit: LSPD_OPT (bit 12) is set by /enableLowSpeedOptimize only
+    if (!acceptTarget(motorID, inRange(t, 0x0FFF)))
+        return;
     // MIN_SPEED (WS) is written only while the low speed optimization is disabled, as
     // /setMinSpeed does (the register holds the optimization threshold then)
     applyToMotors(
         motorID, [](uint8_t i) { return lowSpeedOptimizeEnable[i] ? WRITE_ALWAYS : WRITE_STOPPED; },
         [t](uint8_t i) {
-            minSpeed[i] = minSpeedFromRaw(t);
+            minSpeed[i] = cfg.minSpeed[i] = minSpeedFromRaw(t);
             if (!lowSpeedOptimizeEnable[i])
                 stepper[i].setMinSpeedRaw(t);
         });
@@ -2083,32 +2119,38 @@ void setMinSpeedRaw(OscMessage &msg)
 void setFullstepSpeedRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t t = getInt(msg, 1);
+    const int32_t t = getInt(msg, 1);
+    if (!acceptTarget(motorID, inRange(t, 0x03FF)))
+        return;
     // FS_SPD: WR
     applyToMotors(motorID, WRITE_ALWAYS, [t](uint8_t i) {
         stepper[i].setFullSpeedRaw(t);
-        fullStepSpeed[i] = fullStepSpeedFromRaw(t);
+        fullStepSpeed[i] = cfg.fullStepSpeed[i] = fullStepSpeedFromRaw(t);
     });
 }
 
 void setAccRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t t = getInt(msg, 1);
+    const int32_t t = getInt(msg, 1);
+    if (!acceptTarget(motorID, inRange(t, 0x0FFF)))
+        return;
     // ACC: WS
     applyToMotors(motorID, WRITE_STOPPED, [t](uint8_t i) {
         stepper[i].setAccRaw(t);
-        acc[i] = accFromRaw(t);
+        acc[i] = cfg.acc[i] = accFromRaw(t);
     });
 }
 void setDecRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t t = getInt(msg, 1);
+    const int32_t t = getInt(msg, 1);
+    if (!acceptTarget(motorID, inRange(t, 0x0FFF)))
+        return;
     // DEC: WS
     applyToMotors(motorID, WRITE_STOPPED, [t](uint8_t i) {
         stepper[i].setDecRaw(t);
-        dec[i] = decFromRaw(t);
+        dec[i] = cfg.dec[i] = decFromRaw(t);
     });
 }
 
@@ -2452,7 +2494,7 @@ void goToDir(uint8_t motorID, bool dir, int32_t pos)
     if (isCorrectMotorId(motorID))
     {
         uint8_t motorId = motorID - MOTOR_ID_FIRST;
-        if (checkMotionStartConditions(motorId, dir, false))
+        if (checkMotionStartConditions(motorId, dir, true))
         {
             commitMotionStart(motorId);
             if (clearBusyForGoTo(motorId))
@@ -2469,7 +2511,7 @@ void goToDir(uint8_t motorID, bool dir, int32_t pos)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            if (checkMotionStartConditions(i, dir, false))
+            if (checkMotionStartConditions(i, dir, true))
             {
                 commitMotionStart(i);
                 if (clearBusyForGoTo(i))
@@ -2648,7 +2690,7 @@ void goHome(OscMessage &msg)
     {
         uint8_t motorId = motorID - MOTOR_ID_FIRST;
         dir = checkGoToDirection(motorId, 0);
-        if (checkMotionStartConditions(motorId, dir, false))
+        if (checkMotionStartConditions(motorId, dir, true))
         {
             commitMotionStart(motorId);
             if (clearBusyForGoTo(motorId))
@@ -2664,7 +2706,7 @@ void goHome(OscMessage &msg)
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             dir = checkGoToDirection(i, 0);
-            if (checkMotionStartConditions(i, dir, false))
+            if (checkMotionStartConditions(i, dir, true))
             {
                 commitMotionStart(i);
                 if (clearBusyForGoTo(i))
@@ -2685,7 +2727,7 @@ void goMark(OscMessage &msg)
     {
         uint8_t motorId = motorID - MOTOR_ID_FIRST;
         dir = checkGoToDirection(motorId, stepper[motorId].getMark());
-        if (checkMotionStartConditions(motorId, dir, false))
+        if (checkMotionStartConditions(motorId, dir, true))
         {
             commitMotionStart(motorId);
             if (clearBusyForGoTo(motorId))
@@ -2701,7 +2743,7 @@ void goMark(OscMessage &msg)
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             dir = checkGoToDirection(i, stepper[i].getMark());
-            if (checkMotionStartConditions(i, dir, false))
+            if (checkMotionStartConditions(i, dir, true))
             {
                 commitMotionStart(i);
                 if (clearBusyForGoTo(i))
@@ -3021,7 +3063,7 @@ void enableServoMode(uint8_t motorId, bool enable)
         resetServoState(motorId);
         isServoMode[motorId] = true;
     }
-    else
+    else if (isServoMode[motorId]) // else nothing: a motion or /homing keeps going
     {
         cancelPendingMotion(motorId);
         if (brakeAllowsStop(motorId))
@@ -3057,17 +3099,17 @@ void setServoParam(OscMessage &msg)
         return;
     if (isCorrectMotorId(motorID))
     {
-        kP[motorID - MOTOR_ID_FIRST] = _kp;
-        kI[motorID - MOTOR_ID_FIRST] = _ki;
-        kD[motorID - MOTOR_ID_FIRST] = _kd;
+        kP[motorID - MOTOR_ID_FIRST] = cfg.kP[motorID - MOTOR_ID_FIRST] = _kp;
+        kI[motorID - MOTOR_ID_FIRST] = cfg.kI[motorID - MOTOR_ID_FIRST] = _ki;
+        kD[motorID - MOTOR_ID_FIRST] = cfg.kD[motorID - MOTOR_ID_FIRST] = _kd;
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            kP[i] = _kp;
-            kI[i] = _ki;
-            kD[i] = _kd;
+            kP[i] = cfg.kP[i] = _kp;
+            kI[i] = cfg.kI[i] = _ki;
+            kD[i] = cfg.kD[i] = _kd;
         }
     }
 }
@@ -3127,7 +3169,10 @@ void setVoltageMode(uint8_t motorId)
 void setVoltageMode(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    applyToMotors(motorID, WRITE_HIZ, [](uint8_t i) { setVoltageMode(i); });
+    applyToMotors(motorID, WRITE_HIZ, [](uint8_t i) {
+        setVoltageMode(i);
+        cfg.isCurrentMode[i] = isCurrentMode[i];
+    });
 }
 
 // As setVoltageMode(uint8_t). Also called by resetMotorDriver(), right after the reset.
@@ -3156,7 +3201,10 @@ void setCurrentMode(uint8_t motorId)
 void setCurrentMode(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    applyToMotors(motorID, WRITE_HIZ, [](uint8_t i) { setCurrentMode(i); });
+    applyToMotors(motorID, WRITE_HIZ, [](uint8_t i) {
+        setCurrentMode(i);
+        cfg.isCurrentMode[i] = isCurrentMode[i];
+    });
 }
 #endif
 

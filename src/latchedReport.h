@@ -19,6 +19,7 @@ constexpr uint32_t LATCHED_REPORT_INTERVAL_MS = 200;
 // State of one motor and one kind of report. Zero-initialized: nothing pending, never sent.
 struct LatchedReport
 {
+    bool flagNow;        // the flag of the last status read, whether reported or not
     bool pending;
     bool sent;           // sent at least once
     uint32_t lastSentMs; // millis() of the last report

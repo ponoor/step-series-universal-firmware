@@ -35,10 +35,15 @@ OscArgStatus oscCheckArgs(OscMessage &msg, const char *args, uint8_t motorCount,
                     break;
                 // fall through: a number
             case 'n':
+            case 'i':
             case 'L':
                 if (msg.isFloat(position))
                 {
-                    if (!isFiniteFloat(msg.getFloat(position)))
+                    const float f = msg.getFloat(position);
+                    if (!isFiniteFloat(f))
+                        return OSC_ARGS_WRONG_TYPE;
+                    // outside int32 the conversion of getInt() is undefined
+                    if ((*p == 'i' || *p == 'L') && !(f >= -2147483648.0f && f < 2147483648.0f))
                         return OSC_ARGS_WRONG_TYPE;
                 }
                 else if (!msg.isInt(position))

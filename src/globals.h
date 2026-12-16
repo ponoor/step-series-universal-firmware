@@ -167,6 +167,7 @@ enum {
     ERROR_SERVO_MODE_CANCELLED_ON_HIZ,
     ERROR_MOTOR_NOT_HIZ,     // register writable only while the outputs are HiZ (WH)
     ERROR_MOTOR_NOT_STOPPED, // register writable only while the motor is stopped or HiZ (WS)
+    ERROR_ARGUMENT_OUT_OF_RANGE, // a value outside the range of the command
     ERROR_COUNT // number of error codes, keep last
 };
 extern const char *const commandErrorText[]; // globals.cpp, ERROR_COUNT entries

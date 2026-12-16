@@ -42,7 +42,8 @@ const char *const commandErrorText[] = {
     "BrakeEngagedOnHiZ",
     "ServoModeCancelledOnHiZ",
     "MotorNotHiZ",
-    "MotorNotStopped"
+    "MotorNotStopped",
+    "ArgumentOutOfRange"
 };
 static_assert(sizeof(commandErrorText) / sizeof(commandErrorText[0]) == ERROR_COUNT,
               "commandErrorText must have one entry per error code");

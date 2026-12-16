@@ -120,17 +120,30 @@ bool isCorrectMotorId(uint8_t motorID)
 
 // For a command with a value to check (the arguments are present, see validateOscArgs()):
 // true if it may be applied. A motor ID that is neither a motor nor 255 gets
-// MotorIdNotMatch, a value out of range CommandIgnored (as /setBrakeTransitionDuration).
+// MotorIdNotMatch, a value out of range ArgumentOutOfRange (once for each motor with 255).
 static bool acceptTarget(uint8_t motorID, bool valueValid)
 {
     if (!isCorrectMotorId(motorID) && motorID != MOTOR_ID_ALL)
         return false;
     if (!valueValid)
     {
-        sendCommandError(motorID, ERROR_COMMAND_IGNORED);
+        if (motorID == MOTOR_ID_ALL)
+        {
+            for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
+                sendCommandError(i + MOTOR_ID_FIRST, ERROR_ARGUMENT_OUT_OF_RANGE);
+        }
+        else
+        {
+            sendCommandError(motorID, ERROR_ARGUMENT_OUT_OF_RANGE);
+        }
         return false;
     }
     return true;
+}
+
+static bool inRange(int32_t value, int32_t max)
+{
+    return 0 <= value && value <= max;
 }
 
 // Write conditions of the driver registers (the register map of the datasheets):
@@ -560,7 +573,7 @@ void setPositionListReportInterval(OscMessage &msg)
         interval = 0; // 0 disables the report
     if (interval > 0xFFFF)
     {
-        sendCommandError(MOTOR_ID_ALL, ERROR_COMMAND_IGNORED);
+        sendCommandError(MOTOR_ID_ALL, ERROR_ARGUMENT_OUT_OF_RANGE);
         return;
     }
     bool bEnable = interval > 0;
@@ -780,15 +793,16 @@ void getStatusList(OscMessage &msg)
 void setMicrostepMode(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint8_t value = getInt(msg, 1);
-    value = constrain(value, STEP_FS, STEP_FS_128); // 0-7
+    const int32_t value = getInt(msg, 1);
+    if (!acceptTarget(motorID, inRange(value, STEP_FS_128))) // 0-7
+        return;
     // STEP_MODE: WH
     applyToMotors(motorID, WRITE_HIZ, [value](uint8_t i) {
 #ifdef DRIVER_POWERSTEP01
         // The current mode of the PowerSTEP01 goes up to 1/16 microstep.
         if (isCurrentMode[i] && value > STEP_SEL_1_16)
         {
-            sendCommandError(i + MOTOR_ID_FIRST, ERROR_COMMAND_IGNORED);
+            sendCommandError(i + MOTOR_ID_FIRST, ERROR_ARGUMENT_OUT_OF_RANGE);
             return;
         }
 #endif
@@ -911,11 +925,14 @@ void getHomingStatus(OscMessage &msg)
 void setStallThreshold(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
+    const int32_t threshold = getInt(msg, 1);
 #ifdef DRIVER_L6470
-    uint8_t threshold = getInt(msg, 1) & 0x7F; // 7bit
+    const int32_t maxThreshold = 0x7F; // 7bit
 #else
-    uint8_t threshold = getInt(msg, 1) & 0x1F; // 5bit
+    const int32_t maxThreshold = 0x1F; // 5bit
 #endif
+    if (!acceptTarget(motorID, inRange(threshold, maxThreshold)))
+        return;
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
@@ -968,11 +985,14 @@ void getStallThreshold(OscMessage &msg)
 void setOverCurrentThreshold(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
+    const int32_t threshold = getInt(msg, 1);
 #ifdef DRIVER_L6470
-    uint8_t threshold = getInt(msg, 1) & 0xF; // 4bit
+    const int32_t maxThreshold = 0xF; // 4bit
 #else
-    uint8_t threshold = getInt(msg, 1) & 0x1F; // 5bit
+    const int32_t maxThreshold = 0x1F; // 5bit
 #endif
+    if (!acceptTarget(motorID, inRange(threshold, maxThreshold)))
+        return;
     if (isCorrectMotorId(motorID))
     {
         stepper[motorID - MOTOR_ID_FIRST].setParam(OCD_TH, threshold);
@@ -1024,6 +1044,9 @@ void setLowSpeedOptimizeThreshold(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     float _lowSpdOptThreshold = getFloat(msg, 1);
+    if (!acceptTarget(motorID, _lowSpdOptThreshold >= 0.0f))
+        return;
+    _lowSpdOptThreshold = min(_lowSpdOptThreshold, CFG_MAX_MIN_SPEED);
     // MIN_SPEED (WS) is written only while the optimization is enabled
     applyToMotors(
         motorID, [](uint8_t i) { return lowSpeedOptimizeEnable[i] ? WRITE_STOPPED : WRITE_ALWAYS; },
@@ -1228,25 +1251,16 @@ void setBrakeTransitionDuration(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     int32_t duration = getInt(msg, 1);
-    const bool valid = (0 <= duration) && (duration <= 0xFFFF);
+    if (!acceptTarget(motorID, inRange(duration, 0xFFFF)))
+        return;
     if (isCorrectMotorId(motorID))
     {
-        if (!valid)
-        {
-            sendCommandError(motorID, ERROR_COMMAND_IGNORED);
-            return;
-        }
         motorID -= MOTOR_ID_FIRST;
         brakeTransitionDuration[motorID] = cfg.brakeTransitionDuration[motorID] = duration;
         updateFaultBrakeWait();
     }
     else if (motorID == MOTOR_ID_ALL)
     {
-        if (!valid)
-        {
-            sendCommandError(motorID, ERROR_COMMAND_IGNORED);
-            return;
-        }
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             brakeTransitionDuration[i] = cfg.brakeTransitionDuration[i] = duration;
@@ -1912,13 +1926,16 @@ void setSpeedProfile(OscMessage &msg)
     float _acc = getFloat(msg, 1);
     float _dec = getFloat(msg, 2);
     float _maxSpeed = getFloat(msg, 3);
+    if (!acceptTarget(motorID, _maxSpeed >= 0.0f))
+        return;
+    _maxSpeed = min(_maxSpeed, CFG_MAX_SPEED);
     // ACC, DEC: WS (MAX_SPEED: WR). Nothing is written to a motor that is running.
     applyToMotors(motorID, WRITE_STOPPED, [=](uint8_t i) {
         stepper[i].setAcc(_acc);
         stepper[i].setDec(_dec);
         stepper[i].setMaxSpeed(_maxSpeed);
-        acc[i] = cfg.acc[i] = _acc;
-        dec[i] = cfg.dec[i] = _dec;
+        acc[i] = cfg.acc[i] = constrain(_acc, 0.0f, CFG_MAX_ACC);
+        dec[i] = cfg.dec[i] = constrain(_dec, 0.0f, CFG_MAX_DEC);
         maxSpeed[i] = cfg.maxSpeed[i] = _maxSpeed;
     });
 }
@@ -1927,6 +1944,9 @@ void setMaxSpeed(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     float _maxSpeed = getFloat(msg, 1);
+    if (!acceptTarget(motorID, _maxSpeed >= 0.0f))
+        return;
+    _maxSpeed = min(_maxSpeed, CFG_MAX_SPEED);
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
@@ -1947,6 +1967,9 @@ void setMinSpeed(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     float _minSpeed = getFloat(msg, 1);
+    if (!acceptTarget(motorID, _minSpeed >= 0.0f))
+        return;
+    _minSpeed = min(_minSpeed, CFG_MAX_MIN_SPEED);
     // MIN_SPEED (WS) is written only while the low speed optimization is disabled
     applyToMotors(
         motorID, [](uint8_t i) { return lowSpeedOptimizeEnable[i] ? WRITE_ALWAYS : WRITE_STOPPED; },
@@ -1986,6 +2009,9 @@ void setFullstepSpeed(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     float _fullStepSpeed = getFloat(msg, 1);
+    if (!acceptTarget(motorID, _fullStepSpeed >= 0.0f))
+        return;
+    _fullStepSpeed = min(_fullStepSpeed, CFG_MAX_FS_SPEED);
     if (isCorrectMotorId(motorID))
     {
         motorID -= MOTOR_ID_FIRST;
@@ -2026,7 +2052,7 @@ void setAcc(OscMessage &msg)
     // ACC: WS
     applyToMotors(motorID, WRITE_STOPPED, [_acc](uint8_t i) {
         stepper[i].setAcc(_acc);
-        acc[i] = cfg.acc[i] = _acc;
+        acc[i] = cfg.acc[i] = constrain(_acc, 0.0f, CFG_MAX_ACC);
     });
 }
 void setDec(OscMessage &msg)
@@ -2036,16 +2062,18 @@ void setDec(OscMessage &msg)
     // DEC: WS
     applyToMotors(motorID, WRITE_STOPPED, [_dec](uint8_t i) {
         stepper[i].setDec(_dec);
-        dec[i] = cfg.dec[i] = _dec;
+        dec[i] = cfg.dec[i] = constrain(_dec, 0.0f, CFG_MAX_DEC);
     });
 }
 
 void setSpeedProfileRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t _accRaw = getInt(msg, 1);
-    uint16_t _decRaw = getInt(msg, 2);
-    uint16_t _maxSpeedRaw = getInt(msg, 3);
+    const int32_t _accRaw = getInt(msg, 1);
+    const int32_t _decRaw = getInt(msg, 2);
+    const int32_t _maxSpeedRaw = getInt(msg, 3);
+    if (!acceptTarget(motorID, inRange(_accRaw, 0x0FFF) && inRange(_decRaw, 0x0FFF) && inRange(_maxSpeedRaw, 0x03FF)))
+        return;
     // ACC, DEC: WS (MAX_SPEED: WR). The variables get the value of the Raw one (rawSpeed.h).
     applyToMotors(motorID, WRITE_STOPPED, [=](uint8_t i) {
         stepper[i].setAccRaw(_accRaw);
@@ -2060,7 +2088,9 @@ void setSpeedProfileRaw(OscMessage &msg)
 void setMaxSpeedRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t t = getInt(msg, 1);
+    const int32_t t = getInt(msg, 1);
+    if (!acceptTarget(motorID, inRange(t, 0x03FF)))
+        return;
     // MAX_SPEED: WR
     applyToMotors(motorID, WRITE_ALWAYS, [t](uint8_t i) {
         stepper[i].setMaxSpeedRaw(t);
@@ -2070,7 +2100,10 @@ void setMaxSpeedRaw(OscMessage &msg)
 void setMinSpeedRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t t = getInt(msg, 1) & 0x0FFF; // LSPD_OPT (bit 12) is set by /enableLowSpeedOptimize only
+    const int32_t t = getInt(msg, 1);
+    // 12 bit: LSPD_OPT (bit 12) is set by /enableLowSpeedOptimize only
+    if (!acceptTarget(motorID, inRange(t, 0x0FFF)))
+        return;
     // MIN_SPEED (WS) is written only while the low speed optimization is disabled, as
     // /setMinSpeed does (the register holds the optimization threshold then)
     applyToMotors(
@@ -2085,7 +2118,9 @@ void setMinSpeedRaw(OscMessage &msg)
 void setFullstepSpeedRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t t = getInt(msg, 1);
+    const int32_t t = getInt(msg, 1);
+    if (!acceptTarget(motorID, inRange(t, 0x03FF)))
+        return;
     // FS_SPD: WR
     applyToMotors(motorID, WRITE_ALWAYS, [t](uint8_t i) {
         stepper[i].setFullSpeedRaw(t);
@@ -2096,7 +2131,9 @@ void setFullstepSpeedRaw(OscMessage &msg)
 void setAccRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t t = getInt(msg, 1);
+    const int32_t t = getInt(msg, 1);
+    if (!acceptTarget(motorID, inRange(t, 0x0FFF)))
+        return;
     // ACC: WS
     applyToMotors(motorID, WRITE_STOPPED, [t](uint8_t i) {
         stepper[i].setAccRaw(t);
@@ -2106,7 +2143,9 @@ void setAccRaw(OscMessage &msg)
 void setDecRaw(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
-    uint16_t t = getInt(msg, 1);
+    const int32_t t = getInt(msg, 1);
+    if (!acceptTarget(motorID, inRange(t, 0x0FFF)))
+        return;
     // DEC: WS
     applyToMotors(motorID, WRITE_STOPPED, [t](uint8_t i) {
         stepper[i].setDecRaw(t);

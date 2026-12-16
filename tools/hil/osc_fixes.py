@@ -176,7 +176,7 @@ def section1(b: Bench):
 
     # position report intervals: out of range rejected, a negative value disables
     t = b.send("/setPositionReportInterval", 1, 70000)
-    b.case("s1 /setPositionReportInterval 1 70000: CommandIgnored", b.errors(t) == [("/error/command", ["CommandIgnored", "1"])], b.errors(t))
+    b.case("s1 /setPositionReportInterval 1 70000: ArgumentOutOfRange", b.errors(t) == [("/error/command", ["ArgumentOutOfRange", "1"])], b.errors(t))
     t = b.send("/setPositionReportInterval", 1, 32768, wait=0.2)  # was a negative int16
     b.case("s1 /setPositionReportInterval 1 32768: accepted (it was read as -32768 and disabled)", not b.errors(t), b.errors(t))
     t = b.send("/setPositionReportInterval", 1, 50, wait=0.5)
@@ -187,7 +187,7 @@ def section1(b: Bench):
     reports = [e for e in b.link.entries("rx", t) if e.address == "/position"]
     b.case("s1 /setPositionReportInterval 1 -5: disables (kept)", len(reports) == 0, len(reports))
     t = b.send("/setPositionListReportInterval", 70000)
-    b.case("s1 /setPositionListReportInterval 70000: CommandIgnored", b.errors(t) == [("/error/command", ["CommandIgnored", "255"])], b.errors(t))
+    b.case("s1 /setPositionListReportInterval 70000: ArgumentOutOfRange", b.errors(t) == [("/error/command", ["ArgumentOutOfRange", "255"])], b.errors(t))
     t = b.send("/setPositionListReportInterval", 50, wait=0.5)
     reports = [e for e in b.link.entries("rx", t) if e.address == "/positionList"]
     b.case("s1 /setPositionListReportInterval 50: reports arrive", len(reports) >= 4, len(reports))
@@ -197,14 +197,14 @@ def section1(b: Bench):
     # timeouts: negative rejected
     b.send("/setGoUntilTimeout", 1, 4321)
     t = b.send("/setGoUntilTimeout", 1, -1)
-    b.case("s1 /setGoUntilTimeout 1 -1: CommandIgnored, unchanged",
-           b.errors(t) == [("/error/command", ["CommandIgnored", "1"])] and b.timeout_go(1) == 4321, (b.errors(t), b.timeout_go(1)))
+    b.case("s1 /setGoUntilTimeout 1 -1: ArgumentOutOfRange, unchanged",
+           b.errors(t) == [("/error/command", ["ArgumentOutOfRange", "1"])] and b.timeout_go(1) == 4321, (b.errors(t), b.timeout_go(1)))
     b.send("/setReleaseSwTimeout", 1, 8765)
     t = b.send("/setReleaseSwTimeout", 1, -100)
-    b.case("s1 /setReleaseSwTimeout 1 -100: CommandIgnored, unchanged",
-           b.errors(t) == [("/error/command", ["CommandIgnored", "1"])] and b.timeout_rel(1) == 8765, (b.errors(t), b.timeout_rel(1)))
+    b.case("s1 /setReleaseSwTimeout 1 -100: ArgumentOutOfRange, unchanged",
+           b.errors(t) == [("/error/command", ["ArgumentOutOfRange", "1"])] and b.timeout_rel(1) == 8765, (b.errors(t), b.timeout_rel(1)))
     t = b.send("/setGoUntilTimeout", 255, -1)
-    b.case("s1 /setGoUntilTimeout 255 -1: CommandIgnored 255", b.errors(t) == [("/error/command", ["CommandIgnored", "255"])], b.errors(t))
+    b.case("s1 /setGoUntilTimeout 255 -1: ArgumentOutOfRange 255", b.errors(t) == [("/error/command", ["ArgumentOutOfRange", "255"])], b.errors(t))
 
     # /setElPos
     b.hiz(1)
@@ -212,8 +212,8 @@ def section1(b: Bench):
     el0 = b.elpos(1)
     for args in ((4, 0), (-1, 0), (0, 128), (0, -3)):
         t = b.send("/setElPos", 1, *args)
-        b.case(f"s1 /setElPos 1 {args[0]} {args[1]}: CommandIgnored, EL_POS unchanged",
-               b.errors(t) == [("/error/command", ["CommandIgnored", "1"])] and b.elpos(1) == el0, (b.errors(t), b.elpos(1), el0))
+        b.case(f"s1 /setElPos 1 {args[0]} {args[1]}: ArgumentOutOfRange, EL_POS unchanged",
+               b.errors(t) == [("/error/command", ["ArgumentOutOfRange", "1"])] and b.elpos(1) == el0, (b.errors(t), b.elpos(1), el0))
     b.send("/setElPos", 1, 2, 5)
     b.case("s1 /setElPos 1 2 5: applied", b.elpos(1) == [2, 5], b.elpos(1))
 
@@ -222,7 +222,7 @@ def section1(b: Bench):
     for args in ((-1.0, 0.0, 0.0), (1.0, float("nan"), 1.0), (1.0, 1.0, -0.001)):
         t = b.send("/setServoParam", 1, *args)
         e = b.errors(t)
-        ok = e in ([("/error/command", ["CommandIgnored", "1"])], [("/error/osc", ["WrongDataType"])]) and arrays_close(b.servo_param(1), [1.0, 2.0, 3.0], 1e-3)
+        ok = e in ([("/error/command", ["ArgumentOutOfRange", "1"])], [("/error/osc", ["WrongDataType"])]) and arrays_close(b.servo_param(1), [1.0, 2.0, 3.0], 1e-3)
         b.case(f"s1 /setServoParam 1 {args}: rejected, unchanged", ok, (e, b.servo_param(1)))
     b.send("/setServoParam", 1, 0.0, 0.0, 0.0)
     b.case("s1 /setServoParam 1 0 0 0: accepted", arrays_close(b.servo_param(1), [0, 0, 0], 1e-3), b.servo_param(1))
@@ -527,8 +527,8 @@ def section4(b: Bench):
         b.send("/setDecayModeParam", m, 5, 20, 30)
         for args in ((5, 128, 30), (5, 20, 200), (5, -1, 30)):
             t = b.send("/setDecayModeParam", m, *args)
-            b.case(f"s4 /setDecayModeParam 1 {args}: CommandIgnored, unchanged",
-                   b.errors(t) == [("/error/command", ["CommandIgnored", "1"])] and b.ask("/getDecayModeParam", m, reply="/decayModeParam") == [5, 20, 30], (b.errors(t),))
+            b.case(f"s4 /setDecayModeParam 1 {args}: ArgumentOutOfRange, unchanged",
+                   b.errors(t) == [("/error/command", ["ArgumentOutOfRange", "1"])] and b.ask("/getDecayModeParam", m, reply="/decayModeParam") == [5, 20, 30], (b.errors(t),))
         t = b.send("/setDecayModeParam", m, 255, 127, 127)
         b.case("s4 /setDecayModeParam 1 255 127 127: accepted", not b.errors(t) and b.ask("/getDecayModeParam", m, reply="/decayModeParam") == [255, 127, 127], b.errors(t))
 
@@ -569,11 +569,13 @@ def section4(b: Bench):
     sp = b.config_json()["speedProfile"]
     ok = not b.errors(t) and (s["acc"], s["dec"], s["max"]) == (321, 654, 99) and abs(sp["acc"][0] - accfromraw(321)) < 0.02 and abs(sp["dec"][0] - accfromraw(654)) < 0.02 and abs(sp["maxSpeed"][0] - maxfromraw(99)) < 0.02
     b.case("s4 /setSpeedProfileRaw 321 654 99: variables and registers (also after /resetMotorDriver)", ok, (b.errors(t), s, sp["acc"][0]))
-    # /setMinSpeedRaw: bit 12 (LSPD_OPT) is not set from the Raw value
+    # /setMinSpeedRaw: 12 bit; bit 12 (LSPD_OPT) is not set from the Raw value
     b.hiz(m)
-    b.send("/setMinSpeedRaw", m, 0x1005)
+    b.send("/setMinSpeedRaw", m, 5)
+    t = b.send("/setMinSpeedRaw", m, 0x1005)
     lso = b.ask("/getLowSpeedOptimizeThreshold", m, reply="/lowSpeedOptimizeThreshold")
-    b.case("s4 /setMinSpeedRaw 0x1005: LSPD_OPT stays off, MIN_SPEED 5", not lso[1] and raw_state()["min"] == 5, (lso, raw_state()["min"]))
+    b.case("s4 /setMinSpeedRaw 0x1005: ArgumentOutOfRange, LSPD_OPT stays off, MIN_SPEED 5",
+           b.errors(t) == [("/error/command", ["ArgumentOutOfRange", "1"])] and not lso[1] and raw_state()["min"] == 5, (b.errors(t), lso, raw_state()["min"]))
     # with the low speed optimization on, the variable only (as /setMinSpeed)
     b.send("/enableLowSpeedOptimize", m, 1)
     b.send("/setMinSpeedRaw", m, 123)

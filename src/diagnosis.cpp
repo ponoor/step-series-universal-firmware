@@ -860,13 +860,6 @@ void receiveFilename() {
 	SerialUSB.println(F("\"}"));
 }
 
-void saveRawConfigToSd(const char* json, size_t len) {
-	// Not called by the current code path; saveCurrentConfigAsJson() is used instead.
-	// Kept to satisfy the header declaration.
-	(void)json; (void)len;
-	SerialUSB.println(F("{\"result\":\"error\",\"message\":\"saveRawConfigToSd not in use\"}"));
-}
-
 // Shared SD save body. Both saveCurrentConfigAsJson() and saveCurrentConfigToSd()
 // call this with the appropriate response callback.
 //

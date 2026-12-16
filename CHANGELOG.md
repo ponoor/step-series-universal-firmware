@@ -36,6 +36,10 @@ These changes are visible to OSC clients, the config tool and configuration file
 - PlatformIO environments for the prototype boards of STEP400 and STEP800 (`step400_proto_r4`, `step400_proto_r3`, `step800_proto_r3`, `step800_proto_r1`) in `platformio_prototypes.ini`. It is not loaded by default; remove the `;` in front of its name under `extra_configs` in `platformio.ini` to use them. These boards are not maintained and not tested.
 - PlatformIO environments `step100_m0` and `step200_m0` for the Arduino M0 (`MZERO_WITH_ZERO_BOOTLOADER`). Built only, not verified on hardware.
 
+### Removed
+
+- `index.html` (the configuration tool) is no longer in this repository. Use https://ponoor.com/tools/step-config/ (README).
+
 ### Notes on 2.2.0
 
 These describe behavior of 2.2.0 that its entry left out or got wrong; nothing changes here.

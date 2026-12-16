@@ -2,11 +2,15 @@
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-16
+
+Requires the driver libraries v1.2.0, as 2.2.0. OSC addresses and the format of the configuration file (`configVersion` 1.2) are the same as in 2.2.0. Before updating, read Behavior changes: what `/saveConfig` and `{` save, and how values out of range are answered, have changed.
+
 ### Behavior changes
 
 These changes are visible to OSC clients, the config tool and configuration files.
 
-- The board keeps a copy of the saved settings, separate from the running values. `/saveConfig` and `{` (USB serial) write this copy. The set commands of OSC change both, so `/saveConfig` still saves the values set by OSC. Values that the firmware changes by itself are no longer saved: the reports switched off by the servo mode, KVAL_HOLD / TVAL_HOLD raised for the brake release, the microstep lowered to 1/16 by the current mode, and the address set by `/setDestIp` (`destIp` of the file stays).
+- The board keeps a copy of the saved settings, separate from the running values. `/saveConfig` and `{` (USB serial) write this copy. The set commands of OSC change both, so `/saveConfig` still saves the values set by OSC. Values that the firmware changes by itself are no longer saved: the reports switched off by the servo mode, KVAL_HOLD / TVAL_HOLD raised for the brake release, the microstep lowered to 1/16 by the current mode, and the address set by `/setDestIp` (`destIp` of the file stays). `G` (USB serial) reports the saved settings too; it reported the running values.
 - `{` changes the saved settings only; the running board applies them after a reboot, as its reply says. Before, many of them took effect at once (e.g. `destIp`, the reports, `electromagnetBrakeEnable`), and `/resetMotorDriver` wrote the new motor settings to the drivers. Without a card, or when the save fails, `{` changes nothing.
 - Configuration file and `{`: values out of range are clamped to the range of the OSC commands (e.g. TVAL to 64, KVAL to 255) instead of wrapping around (file) or being ignored (`{`). Values of the wrong type are ignored. Booleans also accept `0` / `1`, integers also a number without a fraction (`16.0`). The reply of `{` lists what was clamped or ignored in `warnings`; for the card file, `s` of the USB serial lists it.
 - `{` replies `"result":"error"` and saves nothing if a section cannot be parsed. Only the `network` section was checked.
@@ -15,7 +19,7 @@ These changes are visible to OSC clients, the config tool and configuration file
 - Negative speeds of `/setMaxSpeed`, `/setMinSpeed`, `/setFullstepSpeed`, `/setLowSpeedOptimizeThreshold` and `/setSpeedProfile` are refused with `ArgumentOutOfRange` (they set the largest speed). Speeds above the register range, and the accelerations of `/setAcc`, `/setDec`, `/setSpeedProfile` outside it, are kept and saved clamped to the range.
 - A float outside the 32-bit integer range given for an integer argument is refused with `/error/osc WrongDataType`.
 - STEP400 limit switch: with the limit switch mode "user" and `/setProhibitMotionOnLimitSw` on, a motor running toward the switch is now stopped (hard stop) when the switch closes. Before, only the next command was refused.
-- `/setLowSpeedOptimizeThreshold` replies `/lowSpeedOptimizeThreshold`, as the get command.
+- `/setLowSpeedOptimizeThreshold` replies `/lowSpeedOptimizeThreshold`, as the get command; it sent no reply.
 - `/enableServoMode 0` to a motor that is not in the servo mode does nothing. It stopped the motor and cancelled `/homing`.
 - USB serial `F<filename>` accepts only the names the board reads at start: `/config.txt` or a `*.json` file in the root not starting with `.`, at most 63 bytes, without `"` or `\\`. Other names are answered with `"result":"error"` (they were accepted or cut off, and the saved file was not read back).
 
@@ -35,6 +39,7 @@ These changes are visible to OSC clients, the config tool and configuration file
 - Custom boards: a board defined outside this repository is built with `-D BOARD_CUSTOM` and a header `board_custom.h` (or the header named by `-D BOARD_CUSTOM_HEADER`) that defines the board macros of `src/boardsDef.h`. The macros are checked at compile time. The driver reset pin (`PIN_DRIVER_RESET`) is optional for such a board; without it the driver is set up by the software reset only, as at every start. A card slot that is not used can be given by `PIN_SD_CS` alone; its CS is kept high. Example: `examples/custom_board` (Arduino Zero, Ethernet Shield 2, one L6470). The firmware of the products is unchanged.
 - PlatformIO environments for the prototype boards of STEP400 and STEP800 (`step400_proto_r4`, `step400_proto_r3`, `step800_proto_r3`, `step800_proto_r1`) in `platformio_prototypes.ini`. It is not loaded by default; remove the `;` in front of its name under `extra_configs` in `platformio.ini` to use them. These boards are not maintained and not tested.
 - PlatformIO environments `step100_m0` and `step200_m0` for the Arduino M0 (`MZERO_WITH_ZERO_BOOTLOADER`). Built only, not verified on hardware.
+- A build with more than one board selected (`boardsDef.h` or `-D` flags) stops with an error that says so.
 
 ### Removed
 

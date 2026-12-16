@@ -33,6 +33,7 @@ These changes are visible to OSC clients, the config tool and configuration file
 
 - Custom boards: a board defined outside this repository is built with `-D BOARD_CUSTOM` and a header `board_custom.h` (or the header named by `-D BOARD_CUSTOM_HEADER`) that defines the board macros of `src/boardsDef.h`. The macros are checked at compile time. The driver reset pin (`PIN_DRIVER_RESET`) is optional for such a board; without it the driver is set up by the software reset only, as at every start. A card slot that is not used can be given by `PIN_SD_CS` alone; its CS is kept high. Example: `examples/custom_board` (Arduino Zero, Ethernet Shield 2, one L6470). The firmware of the products is unchanged.
 - PlatformIO environments for the prototype boards of STEP400 and STEP800 (`step400_proto_r4`, `step400_proto_r3`, `step800_proto_r3`, `step800_proto_r1`) in `platformio_prototypes.ini`. It is not loaded by default; remove the `;` in front of its name under `extra_configs` in `platformio.ini` to use them. These boards are not maintained and not tested.
+- PlatformIO environments `step100_m0` and `step200_m0` for the Arduino M0 (`MZERO_WITH_ZERO_BOOTLOADER`). Built only, not verified on hardware.
 
 ## [2.2.0] - 2026-10-20
 

@@ -304,14 +304,14 @@ void initEthernet() {
 #endif
     if ( isMyIpAddId ) {
         uint8_t last;
-        if (!addIdToIpLastByte(myIp_from_config[3], myId, last))
+        if (!addIdToIpLastByte(bootIpLast, myId, last))
             dbgPrint("Warning: IP address out of range with ID %d, ID not added\n", myId);
         myIp[3] = last;
     }
-    if ( isMacAddId ) mac[5] = mac_from_config[5] + myId; // wraps, still unique per ID
+    if ( isMacAddId ) mac[5] = bootMacLast + myId; // wraps, still unique per ID
     if ( isOutPortAddId ) {
         uint16_t port;
-        if (!addIdToPort(outPort_from_config, myId, port))
+        if (!addIdToPort(bootOutPort, myId, port))
             dbgPrint("Warning: port out of range with ID %d, ID not added\n", myId);
         outPort = port;
     }

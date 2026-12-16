@@ -44,7 +44,7 @@ void serializeConfigSectionsTo(Print& out);
 
 // SD save helpers
 void saveRawConfigToSd(const char* json, size_t len); // diagnostic-only, kept for reference
-void saveCurrentConfigAsJson();   // Web Serial: re-serialize globals → SD, respond with JSON
+bool saveCurrentConfigAsJson(const ConfigWarnings& warnings); // Web Serial: cfg → SD, respond with JSON
 void saveCurrentConfigToSd();     // OSC /saveConfig: same write, respond with OSC
 
 #endif

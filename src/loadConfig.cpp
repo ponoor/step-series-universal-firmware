@@ -55,6 +55,132 @@ static bool findFirstValidJson(JsonDocument& doc) {
     return true;
 }
 
+const ConfigBoard configBoard = {
+    NUM_OF_MOTOR,
+#ifdef DRIVER_POWERSTEP01
+    true,
+#else
+    false,
+#endif
+#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
+    true,
+#else
+    false,
+#endif
+#ifdef HAVE_BRAKE
+    true
+#else
+    false
+#endif
+};
+ConfigSettings cfg;
+ConfigWarnings bootConfigWarnings;
+
+#define APPLY(name) name[i] = cfg.name[i]
+
+// The running variables from the saved settings. At boot only.
+static void configApply() {
+    uint8_t i;
+    for (i = 0; i < 4; i++) {
+        myIp[i] = cfg.myIp[i];
+        destIp[i] = cfg.destIp[i];
+        dns[i] = cfg.dns[i];
+        gateway[i] = cfg.gateway[i];
+        subnet[i] = cfg.subnet[i];
+    }
+    for (i = 0; i < 6; i++) mac[i] = cfg.mac[i];
+    bootIpLast = cfg.myIp[3];
+    bootMacLast = cfg.mac[5];
+    bootOutPort = cfg.outPort;
+    outPort = cfg.outPort;
+    inPort = cfg.inPort;
+    isMyIpAddId = cfg.isMyIpAddId;
+    isOutPortAddId = cfg.isOutPortAddId;
+    isMacAddId = cfg.isMacAddId;
+    bootedMsgEnable = cfg.bootedMsgEnable;
+    isDestIpSet = cfg.canSendMsgBeforeDestIp;
+    reportErrors = cfg.reportErrors;
+
+#ifdef DRIVER_POWERSTEP01
+    const uint16_t slewRateVal[6] = { SR_114V_us, SR_220V_us, SR_400V_us, SR_520V_us, SR_790V_us, SR_980V_us };
+#elif defined(DRIVER_L6470)
+    const uint16_t slewRateVal[3] = { SR_180V_us, SR_290V_us, SR_530V_us };
+#endif
+    for (i = 0; i < NUM_OF_MOTOR; i++) {
+        APPLY(reportBUSY);
+        APPLY(reportHiZ);
+        APPLY(reportHomeSwStatus);
+        APPLY(reportDir);
+        APPLY(reportMotorStatus);
+        APPLY(reportSwEvn);
+        APPLY(reportUVLO);
+        APPLY(reportThermalStatus);
+        APPLY(reportOCD);
+        APPLY(reportStall);
+        APPLY(overCurrentThreshold);
+        APPLY(reportPositionInterval);
+        reportPosition[i] = reportPositionInterval[i] > 0;
+        APPLY(bHomingAtStartup);
+        APPLY(homingDirection);
+        APPLY(homingSpeed);
+        APPLY(homeSwMode);
+        APPLY(bProhibitMotionOnHomeSw);
+        homingStatus[i] = 0;
+        bHoming[i] = false;
+#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
+        APPLY(reportLimitSwStatus);
+        APPLY(limitSwMode);
+        APPLY(bProhibitMotionOnLimitSw);
+#endif
+        APPLY(goUntilTimeout);
+        APPLY(releaseSwTimeout);
+        APPLY(microStepMode);
+#ifdef DRIVER_POWERSTEP01
+        APPLY(isCurrentMode);
+#endif
+        APPLY(slewRateNum);
+        slewRate[i] = slewRateVal[slewRateNum[i]];
+#ifdef HAVE_BRAKE
+        APPLY(electromagnetBrakeEnable);
+        APPLY(brakeTransitionDuration);
+        brakeStatus[i] = BRAKE_ENGAGED;
+        brakeStatusFresh[i] = false;
+        homingAtStartupPending[i] = false;
+#endif
+        APPLY(acc);
+        APPLY(dec);
+        APPLY(maxSpeed);
+        APPLY(fullStepSpeed);
+        APPLY(minSpeed);
+        APPLY(kvalHold);
+        APPLY(kvalRun);
+        APPLY(kvalAcc);
+        APPLY(kvalDec);
+        APPLY(intersectSpeed);
+        APPLY(startSlope);
+        APPLY(accFinalSlope);
+        APPLY(decFinalSlope);
+        APPLY(stallThreshold);
+        APPLY(lowSpeedOptimizeEnable);
+        APPLY(lowSpeedOptimizeThreshold);
+#ifdef DRIVER_POWERSTEP01
+        APPLY(tvalHold);
+        APPLY(tvalRun);
+        APPLY(tvalAcc);
+        APPLY(tvalDec);
+        APPLY(fastDecaySetting);
+        APPLY(minOnTime);
+        APPLY(minOffTime);
+#endif
+        APPLY(kP);
+        APPLY(kI);
+        APPLY(kD);
+    }
+    reportPositionListInterval = cfg.reportPositionListInterval;
+    reportPositionList = reportPositionListInterval > 0;
+}
+#undef APPLY
+
 void loadConfig() {
     uint8_t i;
 #ifndef HAVE_SD
@@ -101,6 +227,7 @@ void loadConfig() {
     // Information
     JsonObject information = doc["information"];
     configName = information["configName"] | "Default";
+    cfgConfigName = configName;
     if (configFileOpenSucceeded) {
         for (i=0;i<2; i++) {
             loadedConfigVersion[i] = information["configVersion"][i] | 0;
@@ -109,222 +236,13 @@ void loadConfig() {
     configTargetProduct = information["targetProduct"] | "---";
     configProductApplicable = (configTargetProduct == PRODUCT_NAME);
 
-    // Network
-    JsonObject network = doc["network"];
-    JsonArray network_myIp = network["myIp"];
-    JsonArray network_destIp = network["destIp"];
-    JsonArray network_dns = network["dns"];
-    JsonArray network_gateway = network["gateway"];
-    JsonArray network_subnet = network["subnet"];
-    for (i = 0; i < 4; i++) {
-        myIp[i] = network_myIp[i] | myIp[i];
-        myIp_from_config[i] = myIp[i];
-        destIp[i] = network_destIp[i] | destIp[i];
-        dns[i] = network_dns[i] | dns[i];
-        gateway[i] = network_gateway[i] | gateway[i];
-        subnet[i] = network_subnet[i] | subnet[i];
+    configSetDefaults(cfg, configBoard);
+    bootConfigWarnings = {};
+    for (i = 0; i < CONFIG_SECTION_COUNT; i++) {
+        configReadSection(cfg, i, doc[configSectionNames[i]], configBoard, bootConfigWarnings);
     }
-    isMyIpAddId = network["isMyIpAddId"] | true;
-    inPort = network["inPort"] | 50000;
-    outPort = network["outPort"] | 50100;
-    outPort_from_config = outPort;
-    isOutPortAddId = network["isOutPortAddId"] | true;
-    JsonArray network_mac = network["mac"];
-    for (i = 0; i < 6; i++) {
-        mac[i] = network_mac[i] | mac[i];
-        mac_from_config[i] = mac[i];
-    }
-    isMacAddId = network["isMacAddId"] | true;
-    bootedMsgEnable = network["bootedMsgEnable"] | true;
-    isDestIpSet = network["canSendMsgBeforeDestIp"] | false;
-    reportErrors = network["reportError"] | true;
-
-    // Alarm and Report
-    JsonObject alarmAndReport = doc["alarmAndReport"];
-    JsonArray alarmAndReport_reportBUSY = alarmAndReport["reportBUSY"];
-    JsonArray alarmAndReport_reportHiZ = alarmAndReport["reportHiZ"];
-    JsonArray alarmAndReport_reportHomeSwStatus = alarmAndReport["reportHomeSwStatus"];
-    JsonArray alarmAndReport_reportDir = alarmAndReport["reportDir"];
-    JsonArray alarmAndReport_reportMotorStatus = alarmAndReport["reportMotorStatus"];
-    JsonArray alarmAndReport_reportSwEvn = alarmAndReport["reportSwEvn"];
-    //JsonArray alarmAndReport_reportCommandError = alarmAndReport["reportCommandError"];
-    JsonArray alarmAndReport_reportUVLO = alarmAndReport["reportUVLO"];
-    JsonArray alarmAndReport_reportThermalStatus = alarmAndReport["reportThermalStatus"];
-    JsonArray alarmAndReport_reportOCD = alarmAndReport["reportOCD"];
-    JsonArray alarmAndReport_reportStall = alarmAndReport["reportStall"];
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-    JsonArray alarmAndReport_reportLimitSwStatus = alarmAndReport["reportLimitSwStatus"];
-#endif
-    JsonArray alarmAndReport_OCThreshold = alarmAndReport["OCThreshold"];
-    JsonArray alarmAndReport_reportPositionInterval = alarmAndReport["reportPositionInterval"];
-    for (i = 0; i < NUM_OF_MOTOR; i++)
-    {
-        reportBUSY[i] = alarmAndReport_reportBUSY[i] | false;
-        reportHiZ[i] = alarmAndReport_reportHiZ[i] | false;
-        reportHomeSwStatus[i] = alarmAndReport_reportHomeSwStatus[i] | false;
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-        reportLimitSwStatus[i] = alarmAndReport_reportLimitSwStatus[i] | false;
-#endif
-        reportDir[i] = alarmAndReport_reportDir[i] | false;
-        reportMotorStatus[i] = alarmAndReport_reportMotorStatus[i] | false;
-        reportSwEvn[i] = alarmAndReport_reportSwEvn[i] | false;
-        reportUVLO[i] = alarmAndReport_reportUVLO[i] | true;
-        reportThermalStatus[i] = alarmAndReport_reportThermalStatus[i] | true;
-        reportOCD[i] = alarmAndReport_reportOCD[i] | true;
-        reportStall[i] = alarmAndReport_reportStall[i] | false;
-        reportPositionInterval[i] = alarmAndReport_reportPositionInterval[i] | 0;
-        reportPosition[i] = reportPositionInterval[i] > 0;
-#ifdef DRIVER_POWERSTEP01
-        overCurrentThreshold[i] = alarmAndReport_OCThreshold[i] | 15; // PowerSTEP01:Max31. 15=5A
-#else
-        overCurrentThreshold[i] = alarmAndReport_OCThreshold[i] | 7; // L6470:Max15 7=3A
-#endif
-    }
-    reportPositionListInterval = alarmAndReport["reportPositionListInterval"] | 0; // 0
-    reportPositionList = reportPositionListInterval > 0;
-    if (reportPositionList) {
-        for (uint8_t i = 0; i < NUM_OF_MOTOR; i++) {
-            reportPosition[i] = false;
-            reportPositionInterval[i] = 0;
-        }
-    }
-    // Driver settings
-    JsonObject driverSettings = doc["driverSettings"];
-    JsonArray driverSettings_homingAtStartup = driverSettings["homingAtStartup"];
-    JsonArray driverSettings_homingDirection = driverSettings["homingDirection"];
-    JsonArray driverSettings_homingSpeed = driverSettings["homingSpeed"];
-    JsonArray driverSettings_homeSwMode = driverSettings["homeSwMode"];
-    JsonArray driverSettings_prohibitMotionOnHomeSw = driverSettings["prohibitMotionOnHomeSw"];
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-    JsonArray driverSettings_limitSwMode = driverSettings["limitSwMode"];
-    JsonArray driverSettings_prohibitMotionOnLimitSw = driverSettings["prohibitMotionOnLimitSw"];
-#endif
-    JsonArray driverSettings_goUntilTimeout = driverSettings["goUntilTimeout"];
-    if (driverSettings_goUntilTimeout.isNull())
-        driverSettings_goUntilTimeout = driverSettings["goUnitlTimeout"];  // legacy typo
-    JsonArray driverSettings_releaseSwTimeout = driverSettings["releaseSwTimeout"];
-    JsonArray driverSettings_stepMode = driverSettings["stepMode"];
-#ifdef DRIVER_POWERSTEP01
-    JsonArray driverSettings_isCurrentMode = driverSettings["isCurrentMode"];
-#endif
-    JsonArray driverSettings_slewRate = driverSettings["slewRate"];
-#ifdef HAVE_BRAKE
-    JsonArray driverSettings_electromagnetBrakeEnable = driverSettings["electromagnetBrakeEnable"];
-    JsonArray driverSettings_brakeTransitionDuration = driverSettings["brakeTransitionDuration"];
-#endif
-#ifdef DRIVER_POWERSTEP01
-    uint16_t slewRateVal[6] = { SR_114V_us, SR_220V_us, SR_400V_us, SR_520V_us, SR_790V_us, SR_980V_us };
-#elif defined(DRIVER_L6470)
-    uint16_t slewRateVal[3] = { SR_180V_us, SR_290V_us, SR_530V_us };
-#endif
-    for (i = 0; i < NUM_OF_MOTOR; i++) {
-        bHomingAtStartup[i] = driverSettings_homingAtStartup[i] | false;
-        homingDirection[i] = driverSettings_homingDirection[i] | REV;
-        homingSpeed[i] = driverSettings_homingSpeed[i] | 50.0;
-        homeSwMode[i] = driverSettings_homeSwMode[i] | true; // true: SW_USER, false: SW_HARDSTOP
-        bProhibitMotionOnHomeSw[i] = driverSettings_prohibitMotionOnHomeSw[i] | false;
-        homingStatus[i] = 0;
-        bHoming[i] = false;
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-        limitSwMode[i] = driverSettings_limitSwMode[i] | true;
-        bProhibitMotionOnLimitSw[i] = driverSettings_prohibitMotionOnLimitSw[i] | false;
-#endif
-        goUntilTimeout[i] = driverSettings_goUntilTimeout[i] | 10000;
-        releaseSwTimeout[i] = driverSettings_releaseSwTimeout[i] | 10000;
-        microStepMode[i] = driverSettings_stepMode[i] | STEP_SEL_1_128;
-#ifdef DRIVER_POWERSTEP01
-        isCurrentMode[i] = driverSettings_isCurrentMode[i] | false;
-        slewRateNum[i] = constrain((driverSettings_slewRate[i] | 5), 0, 5); // default SR_980V_us
-#elif defined(DRIVER_L6470)
-        slewRateNum[i] = constrain((driverSettings_slewRate[i] | 2), 0, 2); // default SR_530V_us
-#endif
-        slewRate[i] = slewRateVal[slewRateNum[i]];
-#ifdef HAVE_BRAKE
-        electromagnetBrakeEnable[i] = driverSettings_electromagnetBrakeEnable[i] | false;
-        brakeStatus[i] = BRAKE_ENGAGED;
-        brakeStatusFresh[i] = false;
-        homingAtStartupPending[i] = false;
-        brakeTransitionDuration[i] = driverSettings_brakeTransitionDuration[i] | 100;
-#endif
-    }
-
-    // Speed profile
-    JsonObject speedProfile = doc["speedProfile"];
-    JsonArray speedProfile_acc = speedProfile["acc"];
-    JsonArray speedProfile_dec = speedProfile["dec"];
-    JsonArray speedProfile_maxSpeed = speedProfile["maxSpeed"];
-    JsonArray speedProfile_fullStepSpeed = speedProfile["fullStepSpeed"];
-    JsonArray speedProfile_minSpeed = speedProfile["minSpeed"];
-    for (i = 0; i < NUM_OF_MOTOR; i++) {
-        acc[i] = speedProfile_acc[i] | 1000.;
-        dec[i] = speedProfile_dec[i] | 1000.;
-        maxSpeed[i] = speedProfile_maxSpeed[i] | 650.;
-        fullStepSpeed[i] = speedProfile_fullStepSpeed[i] | 15610.;
-        minSpeed[i] = speedProfile_minSpeed[i] | 0.;
-    }
-
-    // Voltage mode
-    JsonObject voltageMode = doc["voltageMode"];
-    JsonArray voltageMode_KVAL_HOLD = voltageMode["KVAL_HOLD"];
-    JsonArray voltageMode_KVAL_RUN = voltageMode["KVAL_RUN"];
-    JsonArray voltageMode_KVAL_ACC = voltageMode["KVAL_ACC"];
-    JsonArray voltageMode_KVAL_DEC = voltageMode["KVAL_DEC"];
-    JsonArray voltageMode_INT_SPEED = voltageMode["INT_SPEED"];
-    JsonArray voltageMode_ST_SLP = voltageMode["ST_SLP"];
-    JsonArray voltageMode_FN_SLP_ACC = voltageMode["FN_SLP_ACC"];
-    JsonArray voltageMode_FN_SLP_DEC = voltageMode["FN_SLP_DEC"];
-    JsonArray voltageMode_STALL_TH = voltageMode["STALL_TH"];
-    JsonArray voltageMode_lowSpeedOptimizeEnable = voltageMode["lowSpeedOptimizeEnable"];
-    JsonArray voltageMode_lowSpeedOptimize = voltageMode["lowSpeedOptimize"];
-    for (i = 0; i < NUM_OF_MOTOR; i++) {
-        kvalHold[i] = voltageMode_KVAL_HOLD[i] | 0;
-        kvalRun[i] = voltageMode_KVAL_RUN[i] | 16;
-        kvalAcc[i] = voltageMode_KVAL_ACC[i] | 16;
-        kvalDec[i] = voltageMode_KVAL_DEC[i] | 16;
-        intersectSpeed[i] = voltageMode_INT_SPEED[i] | 0x0408;
-        startSlope[i] = voltageMode_ST_SLP[i] | 0x19;
-        accFinalSlope[i] = voltageMode_FN_SLP_ACC[i] | 0x29;
-        decFinalSlope[i] = voltageMode_FN_SLP_DEC[i] | 0x29;
-#ifdef DRIVER_POWERSTEP01
-        stallThreshold[i] = voltageMode_STALL_TH[i] | 0x1F;
-#elif defined(DRIVER_L6470)
-        stallThreshold[i] = voltageMode_STALL_TH[i] | 0x7F;
-#endif
-        lowSpeedOptimizeEnable[i] = voltageMode_lowSpeedOptimizeEnable[i] | false;
-        lowSpeedOptimizeThreshold[i] = voltageMode_lowSpeedOptimize[i] | 20.;
-    }
-
-    // Current mode
-#ifdef DRIVER_POWERSTEP01
-    JsonObject currentMode = doc["currentMode"];
-    JsonArray currentMode_TVAL_HOLD = currentMode["TVAL_HOLD"];
-    JsonArray currentMode_TVAL_RUN = currentMode["TVAL_RUN"];
-    JsonArray currentMode_TVAL_ACC = currentMode["TVAL_ACC"];
-    JsonArray currentMode_TVAL_DEC = currentMode["TVAL_DEC"];
-    JsonArray currentMode_T_FAST = currentMode["T_FAST"];
-    JsonArray currentMode_TON_MIN = currentMode["TON_MIN"];
-    JsonArray currentMode_TOFF_MIN = currentMode["TOFF_MIN"];
-    for (i = 0; i < NUM_OF_MOTOR; i++) {
-        tvalHold[i] = currentMode_TVAL_HOLD[i] | 0;
-        tvalRun[i] = currentMode_TVAL_RUN[i] | 16;
-        tvalAcc[i] = currentMode_TVAL_ACC[i] | 16;
-        tvalDec[i] = currentMode_TVAL_DEC[i] | 16;
-        fastDecaySetting[i] = currentMode_T_FAST[i] | 25;
-        minOnTime[i] = currentMode_TON_MIN[i] | 41;
-        minOffTime[i] = currentMode_TOFF_MIN[i] | 41;
-    }
-#endif
-
-    // Servo mode
-    JsonObject servoMode = doc["servoMode"];
-    JsonArray servoMode_kP = servoMode["kP"];
-    JsonArray servoMode_kI = servoMode["kI"];
-    JsonArray servoMode_kD = servoMode["kD"];
-    for (i = 0; i < NUM_OF_MOTOR; i++) {
-        kP[i] = servoMode_kP[i] | 0.06;
-        kI[i] = servoMode_kI[i] | 0.0;
-        kD[i] = servoMode_kD[i] | 0.0;
-    }
+    configNormalize(cfg);
+    configApply();
 }
 
 uint8_t checkConfigVersion() {

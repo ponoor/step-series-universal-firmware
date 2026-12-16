@@ -17,6 +17,14 @@
 extern SdFat sd;
 #include "utils.h"
 #include "boardsDef.h"
+#include "configItems.h"
+
+// The saved settings: read from the card at boot, changed by the OSC set commands and by
+// '{', written by the saves. The running variables (globals.h) are set from them at boot
+// only; what the firmware changes by itself (servo mode, brake, current mode) stays out.
+extern ConfigSettings cfg;
+extern const ConfigBoard configBoard;
+extern ConfigWarnings bootConfigWarnings; // of the file read at boot, printed by 's'
 
 void loadConfig();
 uint8_t checkConfigVersion();

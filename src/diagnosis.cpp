@@ -213,6 +213,15 @@ void printCurrentState() {
 	showBoolResult(F("SD library initialize succeeded"), sdInitializeSucceeded);
 	showBoolResult(F("SD config file open succeeded"), configFileOpenSucceeded);
 	showBoolResult(F("SD config JSON parse succeeded"), configFileParseSucceeded);
+	if (bootConfigWarnings.total > 0) {
+		dbgPrint("Config values clamped or ignored: %d\n", bootConfigWarnings.total);
+		char text[96];
+		for (uint8_t i = 0; i < bootConfigWarnings.total && i < CONFIG_WARNING_MAX; i++) {
+			configWarningText(bootConfigWarnings, i, text, sizeof(text));
+			dbgPrint("  %s\n", text);
+			Watchdog.reset();
+		}
+	}
 #endif
 	printHeader("Motor Driver");
 	uint16_t status[NUM_OF_MOTOR];
@@ -437,22 +446,22 @@ void printConfigurations() {
 		configVersionCompareString[checkConfigVersion()].c_str());
 
 	printHeader("Network");
-	printIpAddress(F("My Ip from Config"), myIp_from_config);
+	printIpAddress(F("My Ip from Config"), IPAddress(cfg.myIp[0], cfg.myIp[1], cfg.myIp[2], cfg.myIp[3]));
 	showBoolResult(F("isMyIpAddId"), isMyIpAddId);
 	printIpAddress(F("Dest Ip"), destIp);
 	printIpAddress(F("DNS"), dns);
 	printIpAddress(F("Gateway"), gateway);
 	printIpAddress(F("Subnet mask"), subnet);
 	dbgPrint("MAC address from Config: %02X:%02X:%02X:%02X:%02X:%02X\n",
-		mac_from_config[0], 
-		mac_from_config[1], 
-		mac_from_config[2], 
-		mac_from_config[3], 
-		mac_from_config[4], 
-		mac_from_config[5]);
+		cfg.mac[0], 
+		cfg.mac[1], 
+		cfg.mac[2], 
+		cfg.mac[3], 
+		cfg.mac[4], 
+		cfg.mac[5]);
 	showBoolResult(F("isMacAddId"), isMacAddId);
 	dbgPrint("inPort : %d\n", inPort);
-	dbgPrint("outPort from Config : %d\n", outPort_from_config);
+	dbgPrint("outPort from Config : %d\n", cfg.outPort);
 	showBoolResult(F("isOutPortAddId"), isOutPortAddId);
 	showBoolResult(F("bootedMsgEnable"), bootedMsgEnable);
 	showBoolResult(F("isDestIpSet"), isDestIpSet);
@@ -596,13 +605,11 @@ void testBrake(){
 // Each section uses a scoped JsonDocument freed before the next begins.
 // Caller is responsible for outer braces and any preceding content.
 void serializeConfigSectionsTo(Print& out) {
-	uint8_t i;
-
-	// Information (first section  Eno leading comma)
+	// Information (first section - no leading comma)
 	{
 		JsonDocument doc;
 		JsonObject obj = doc.to<JsonObject>();
-		obj["configName"] = configName;
+		obj["configName"] = cfgConfigName;
 		JsonArray cfgVer = obj["configVersion"].to<JsonArray>();
 		cfgVer.add(loadedConfigVersion[0]);
 		cfgVer.add(loadedConfigVersion[1]);
@@ -612,223 +619,16 @@ void serializeConfigSectionsTo(Print& out) {
 	}
 	Watchdog.reset();
 
-	// Network
-	{
+	// The saved settings (cfg), not the running values
+	for (uint8_t section = 0; section < CONFIG_SECTION_COUNT; section++) {
+		if (!configSectionUsed(section, configBoard)) continue;
 		JsonDocument doc;
-		JsonObject obj = doc.to<JsonObject>();
-		JsonArray net_myIp = obj["myIp"].to<JsonArray>();
-		for (i = 0; i < 4; i++) net_myIp.add(myIp_from_config[i]);
-		JsonArray net_destIp = obj["destIp"].to<JsonArray>();
-		for (i = 0; i < 4; i++) net_destIp.add(destIp[i]);
-		JsonArray net_dns = obj["dns"].to<JsonArray>();
-		for (i = 0; i < 4; i++) net_dns.add(dns[i]);
-		JsonArray net_gateway = obj["gateway"].to<JsonArray>();
-		for (i = 0; i < 4; i++) net_gateway.add(gateway[i]);
-		JsonArray net_subnet = obj["subnet"].to<JsonArray>();
-		for (i = 0; i < 4; i++) net_subnet.add(subnet[i]);
-		obj["isMyIpAddId"] = isMyIpAddId;
-		obj["inPort"] = inPort;
-		obj["outPort"] = outPort_from_config;
-		obj["isOutPortAddId"] = isOutPortAddId;
-		JsonArray net_mac = obj["mac"].to<JsonArray>();
-		for (i = 0; i < 6; i++) net_mac.add(mac_from_config[i]);
-		obj["isMacAddId"] = isMacAddId;
-		obj["bootedMsgEnable"] = bootedMsgEnable;
-		obj["canSendMsgBeforeDestIp"] = isDestIpSet;
-		obj["reportError"] = reportErrors;
-		out.print(F(",\"network\":"));
+		configWriteSection(cfg, section, doc.to<JsonObject>(), configBoard);
+		out.print(F(",\""));
+		out.print(configSectionNames[section]);
+		out.print(F("\":"));
 		serializeJson(doc, out);
-	}
-	Watchdog.reset();
-
-	// Alarm and Report
-	{
-		JsonDocument doc;
-		JsonObject obj = doc.to<JsonObject>();
-		JsonArray ar_reportBUSY = obj["reportBUSY"].to<JsonArray>();
-		JsonArray ar_reportHiZ = obj["reportHiZ"].to<JsonArray>();
-		JsonArray ar_reportHomeSwStatus = obj["reportHomeSwStatus"].to<JsonArray>();
-		JsonArray ar_reportDir = obj["reportDir"].to<JsonArray>();
-		JsonArray ar_reportMotorStatus = obj["reportMotorStatus"].to<JsonArray>();
-		JsonArray ar_reportSwEvn = obj["reportSwEvn"].to<JsonArray>();
-		JsonArray ar_reportUVLO = obj["reportUVLO"].to<JsonArray>();
-		JsonArray ar_reportThermalStatus = obj["reportThermalStatus"].to<JsonArray>();
-		JsonArray ar_reportOCD = obj["reportOCD"].to<JsonArray>();
-		JsonArray ar_reportStall = obj["reportStall"].to<JsonArray>();
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-		JsonArray ar_reportLimitSwStatus = obj["reportLimitSwStatus"].to<JsonArray>();
-#endif
-		JsonArray ar_OCThreshold = obj["OCThreshold"].to<JsonArray>();
-		JsonArray ar_reportPositionInterval = obj["reportPositionInterval"].to<JsonArray>();
-		for (i = 0; i < NUM_OF_MOTOR; i++) {
-			ar_reportBUSY.add(reportBUSY[i]);
-			ar_reportHiZ.add(reportHiZ[i]);
-			ar_reportHomeSwStatus.add(reportHomeSwStatus[i]);
-			ar_reportDir.add(reportDir[i]);
-			ar_reportMotorStatus.add(reportMotorStatus[i]);
-			ar_reportSwEvn.add(reportSwEvn[i]);
-			ar_reportUVLO.add(reportUVLO[i]);
-			ar_reportThermalStatus.add(reportThermalStatus[i]);
-			ar_reportOCD.add(reportOCD[i]);
-			ar_reportStall.add(reportStall[i]);
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-			ar_reportLimitSwStatus.add(reportLimitSwStatus[i]);
-#endif
-			ar_OCThreshold.add(overCurrentThreshold[i]);
-			ar_reportPositionInterval.add(reportPositionInterval[i]);
-		}
-		obj["reportPositionListInterval"] = reportPositionListInterval;
-		out.print(F(",\"alarmAndReport\":"));
-		serializeJson(doc, out);
-	}
-	Watchdog.reset();
-
-	// Driver Settings
-	{
-		JsonDocument doc;
-		JsonObject obj = doc.to<JsonObject>();
-		JsonArray ds_homingAtStartup = obj["homingAtStartup"].to<JsonArray>();
-		JsonArray ds_homingDirection = obj["homingDirection"].to<JsonArray>();
-		JsonArray ds_homingSpeed = obj["homingSpeed"].to<JsonArray>();
-		JsonArray ds_homeSwMode = obj["homeSwMode"].to<JsonArray>();
-		JsonArray ds_prohibitMotionOnHomeSw = obj["prohibitMotionOnHomeSw"].to<JsonArray>();
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-		JsonArray ds_limitSwMode = obj["limitSwMode"].to<JsonArray>();
-		JsonArray ds_prohibitMotionOnLimitSw = obj["prohibitMotionOnLimitSw"].to<JsonArray>();
-#endif
-		JsonArray ds_goUntilTimeout = obj["goUntilTimeout"].to<JsonArray>();
-		JsonArray ds_releaseSwTimeout = obj["releaseSwTimeout"].to<JsonArray>();
-		JsonArray ds_stepMode = obj["stepMode"].to<JsonArray>();
-#ifdef DRIVER_POWERSTEP01
-		JsonArray ds_isCurrentMode = obj["isCurrentMode"].to<JsonArray>();
-#endif
-		JsonArray ds_slewRate = obj["slewRate"].to<JsonArray>();
-#ifdef HAVE_BRAKE
-		JsonArray ds_electromagnetBrakeEnable = obj["electromagnetBrakeEnable"].to<JsonArray>();
-		JsonArray ds_brakeTransitionDuration = obj["brakeTransitionDuration"].to<JsonArray>();
-#endif
-		for (i = 0; i < NUM_OF_MOTOR; i++) {
-			ds_homingAtStartup.add(bHomingAtStartup[i]);
-			ds_homingDirection.add(homingDirection[i]);
-			ds_homingSpeed.add(homingSpeed[i]);
-			ds_homeSwMode.add(homeSwMode[i]);
-			ds_prohibitMotionOnHomeSw.add(bProhibitMotionOnHomeSw[i]);
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-			ds_limitSwMode.add(limitSwMode[i]);
-			ds_prohibitMotionOnLimitSw.add(bProhibitMotionOnLimitSw[i]);
-#endif
-			ds_goUntilTimeout.add(goUntilTimeout[i]);
-			ds_releaseSwTimeout.add(releaseSwTimeout[i]);
-			ds_stepMode.add(microStepMode[i]);
-#ifdef DRIVER_POWERSTEP01
-			ds_isCurrentMode.add(isCurrentMode[i]);
-#endif
-			ds_slewRate.add(slewRateNum[i]);
-#ifdef HAVE_BRAKE
-			ds_electromagnetBrakeEnable.add(electromagnetBrakeEnable[i]);
-			ds_brakeTransitionDuration.add(brakeTransitionDuration[i]);
-#endif
-		}
-		out.print(F(",\"driverSettings\":"));
-		serializeJson(doc, out);
-	}
-	Watchdog.reset();
-
-	// Speed Profile
-	{
-		JsonDocument doc;
-		JsonObject obj = doc.to<JsonObject>();
-		JsonArray sp_acc = obj["acc"].to<JsonArray>();
-		JsonArray sp_dec = obj["dec"].to<JsonArray>();
-		JsonArray sp_maxSpeed = obj["maxSpeed"].to<JsonArray>();
-		JsonArray sp_fullStepSpeed = obj["fullStepSpeed"].to<JsonArray>();
-		JsonArray sp_minSpeed = obj["minSpeed"].to<JsonArray>();
-		for (i = 0; i < NUM_OF_MOTOR; i++) {
-			sp_acc.add(acc[i]);
-			sp_dec.add(dec[i]);
-			sp_maxSpeed.add(maxSpeed[i]);
-			sp_fullStepSpeed.add(fullStepSpeed[i]);
-			sp_minSpeed.add(minSpeed[i]);
-		}
-		out.print(F(",\"speedProfile\":"));
-		serializeJson(doc, out);
-	}
-	Watchdog.reset();
-
-	// Voltage Mode
-	{
-		JsonDocument doc;
-		JsonObject obj = doc.to<JsonObject>();
-		JsonArray vm_KVAL_HOLD = obj["KVAL_HOLD"].to<JsonArray>();
-		JsonArray vm_KVAL_RUN = obj["KVAL_RUN"].to<JsonArray>();
-		JsonArray vm_KVAL_ACC = obj["KVAL_ACC"].to<JsonArray>();
-		JsonArray vm_KVAL_DEC = obj["KVAL_DEC"].to<JsonArray>();
-		JsonArray vm_INT_SPEED = obj["INT_SPEED"].to<JsonArray>();
-		JsonArray vm_ST_SLP = obj["ST_SLP"].to<JsonArray>();
-		JsonArray vm_FN_SLP_ACC = obj["FN_SLP_ACC"].to<JsonArray>();
-		JsonArray vm_FN_SLP_DEC = obj["FN_SLP_DEC"].to<JsonArray>();
-		JsonArray vm_STALL_TH = obj["STALL_TH"].to<JsonArray>();
-		JsonArray vm_lowSpeedOptimizeEnable = obj["lowSpeedOptimizeEnable"].to<JsonArray>();
-		JsonArray vm_lowSpeedOptimize = obj["lowSpeedOptimize"].to<JsonArray>();
-		for (i = 0; i < NUM_OF_MOTOR; i++) {
-			vm_KVAL_HOLD.add(kvalHold[i]);
-			vm_KVAL_RUN.add(kvalRun[i]);
-			vm_KVAL_ACC.add(kvalAcc[i]);
-			vm_KVAL_DEC.add(kvalDec[i]);
-			vm_INT_SPEED.add(intersectSpeed[i]);
-			vm_ST_SLP.add(startSlope[i]);
-			vm_FN_SLP_ACC.add(accFinalSlope[i]);
-			vm_FN_SLP_DEC.add(decFinalSlope[i]);
-			vm_STALL_TH.add(stallThreshold[i]);
-			vm_lowSpeedOptimizeEnable.add(lowSpeedOptimizeEnable[i]);
-			vm_lowSpeedOptimize.add(lowSpeedOptimizeThreshold[i]);
-		}
-		out.print(F(",\"voltageMode\":"));
-		serializeJson(doc, out);
-	}
-	Watchdog.reset();
-
-#ifdef DRIVER_POWERSTEP01
-	// Current Mode
-	{
-		JsonDocument doc;
-		JsonObject obj = doc.to<JsonObject>();
-		JsonArray cm_TVAL_HOLD = obj["TVAL_HOLD"].to<JsonArray>();
-		JsonArray cm_TVAL_RUN = obj["TVAL_RUN"].to<JsonArray>();
-		JsonArray cm_TVAL_ACC = obj["TVAL_ACC"].to<JsonArray>();
-		JsonArray cm_TVAL_DEC = obj["TVAL_DEC"].to<JsonArray>();
-		JsonArray cm_T_FAST = obj["T_FAST"].to<JsonArray>();
-		JsonArray cm_TON_MIN = obj["TON_MIN"].to<JsonArray>();
-		JsonArray cm_TOFF_MIN = obj["TOFF_MIN"].to<JsonArray>();
-		for (i = 0; i < NUM_OF_MOTOR; i++) {
-			cm_TVAL_HOLD.add(tvalHold[i]);
-			cm_TVAL_RUN.add(tvalRun[i]);
-			cm_TVAL_ACC.add(tvalAcc[i]);
-			cm_TVAL_DEC.add(tvalDec[i]);
-			cm_T_FAST.add(fastDecaySetting[i]);
-			cm_TON_MIN.add(minOnTime[i]);
-			cm_TOFF_MIN.add(minOffTime[i]);
-		}
-		out.print(F(",\"currentMode\":"));
-		serializeJson(doc, out);
-	}
-	Watchdog.reset();
-#endif
-
-	// Servo Mode
-	{
-		JsonDocument doc;
-		JsonObject obj = doc.to<JsonObject>();
-		JsonArray svm_kP = obj["kP"].to<JsonArray>();
-		JsonArray svm_kI = obj["kI"].to<JsonArray>();
-		JsonArray svm_kD = obj["kD"].to<JsonArray>();
-		for (i = 0; i < NUM_OF_MOTOR; i++) {
-			svm_kP.add(kP[i]);
-			svm_kI.add(kI[i]);
-			svm_kD.add(kD[i]);
-		}
-		out.print(F(",\"servoMode\":"));
-		serializeJson(doc, out);
+		Watchdog.reset();
 	}
 }
 
@@ -964,282 +764,49 @@ void receiveConfigJson() {
 	Watchdog.reset();
 
 	// ---------------------------------------------------------------
-	// Apply config section by section using filtered deserialization.
-	// Each scoped block parses only one top-level key, keeping peak
-	// heap usage low  Ethe same structural fix as printConfigAsJson.
+	// The received values go into a copy of the saved settings (cfg), section by section
+	// with a filtered deserialization (low peak heap usage). Nothing running changes; the
+	// board applies the saved file after a reboot. If a section cannot be parsed, or the
+	// save fails, cfg stays as it was.
 	// ---------------------------------------------------------------
+	ConfigSettings next = cfg;
+	String nextName = cfgConfigName;
+	ConfigWarnings warnings = {};
 
-	// Information — update configName only; version and targetProduct are read-only
+	// Information: configName only; version and targetProduct are read-only
 	{
 		JsonDocument filter;
 		filter["information"]["configName"] = true;
 		JsonDocument doc;
-		deserializeJson(doc, jsonBuf, DeserializationOption::Filter(filter));
-		const char* name = doc["information"]["configName"];
-		if (name) configName = name;
+		if (deserializeJson(doc, jsonBuf, DeserializationOption::Filter(filter))) { goto parse_error; }
+		JsonVariant name = doc["information"]["configName"];
+		if (name.is<const char*>()) nextName = name.as<const char*>();
+		else if (!name.isNull()) configAddWarning(warnings, 0, -1, CONFIG_WARN_NAME);
 	}
 	Watchdog.reset();
 
-	// Network
-	{
+	for (uint8_t section = 0; section < CONFIG_SECTION_COUNT; section++) {
 		JsonDocument filter;
-		filter["network"] = true;
+		filter[configSectionNames[section]] = true;
 		JsonDocument doc;
-		DeserializationError err = deserializeJson(doc, jsonBuf, DeserializationOption::Filter(filter));
-		if (err) { goto parse_error; }
-		JsonObject network = doc["network"];
-		JsonArray network_myIp = network["myIp"];
-		JsonArray network_destIp = network["destIp"];
-		JsonArray network_dns = network["dns"];
-		JsonArray network_gateway = network["gateway"];
-		JsonArray network_subnet = network["subnet"];
-		// The address, port and MAC are the values before the ID is added (as 'G' and the
-		// SD save write them). Only the config values change; the running myIp, outPort
-		// and mac are applied by a reboot.
-		for (uint8_t i = 0; i < 4; i++) {
-			myIp_from_config[i] = network_myIp[i] | myIp_from_config[i];
-			destIp[i] = network_destIp[i] | destIp[i];
-			dns[i] = network_dns[i] | dns[i];
-			gateway[i] = network_gateway[i] | gateway[i];
-			subnet[i] = network_subnet[i] | subnet[i];
-		}
-		isMyIpAddId = network["isMyIpAddId"] | isMyIpAddId;
-		inPort = network["inPort"] | inPort;
-		outPort_from_config = network["outPort"] | outPort_from_config;
-		isOutPortAddId = network["isOutPortAddId"] | isOutPortAddId;
-		JsonArray network_mac = network["mac"];
-		for (uint8_t i = 0; i < 6; i++) {
-			mac_from_config[i] = network_mac[i] | mac_from_config[i];
-		}
-		isMacAddId = network["isMacAddId"] | isMacAddId;
-		bootedMsgEnable = network["bootedMsgEnable"] | bootedMsgEnable;
-		isDestIpSet = network["canSendMsgBeforeDestIp"] | isDestIpSet;
-		reportErrors = network["reportError"] | reportErrors;
+		if (deserializeJson(doc, jsonBuf, DeserializationOption::Filter(filter))) { goto parse_error; }
+		configReadSection(next, section, doc[configSectionNames[section]], configBoard, warnings);
+		Watchdog.reset();
 	}
-	Watchdog.reset();
-
-	// Alarm and Report
-	{
-		JsonDocument filter;
-		filter["alarmAndReport"] = true;
-		JsonDocument doc;
-		deserializeJson(doc, jsonBuf, DeserializationOption::Filter(filter));
-		JsonObject alarmAndReport = doc["alarmAndReport"];
-		JsonArray ar_reportBUSY = alarmAndReport["reportBUSY"];
-		JsonArray ar_reportHiZ = alarmAndReport["reportHiZ"];
-		JsonArray ar_reportHomeSwStatus = alarmAndReport["reportHomeSwStatus"];
-		JsonArray ar_reportDir = alarmAndReport["reportDir"];
-		JsonArray ar_reportMotorStatus = alarmAndReport["reportMotorStatus"];
-		JsonArray ar_reportSwEvn = alarmAndReport["reportSwEvn"];
-		JsonArray ar_reportUVLO = alarmAndReport["reportUVLO"];
-		JsonArray ar_reportThermalStatus = alarmAndReport["reportThermalStatus"];
-		JsonArray ar_reportOCD = alarmAndReport["reportOCD"];
-		JsonArray ar_reportStall = alarmAndReport["reportStall"];
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-		JsonArray ar_reportLimitSwStatus = alarmAndReport["reportLimitSwStatus"];
-#endif
-		JsonArray ar_OCThreshold = alarmAndReport["OCThreshold"];
-		JsonArray ar_reportPositionInterval = alarmAndReport["reportPositionInterval"];
-		for (uint8_t i = 0; i < NUM_OF_MOTOR; i++) {
-			reportBUSY[i] = ar_reportBUSY[i] | reportBUSY[i];
-			reportHiZ[i] = ar_reportHiZ[i] | reportHiZ[i];
-			reportHomeSwStatus[i] = ar_reportHomeSwStatus[i] | reportHomeSwStatus[i];
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-			reportLimitSwStatus[i] = ar_reportLimitSwStatus[i] | reportLimitSwStatus[i];
-#endif
-			reportDir[i] = ar_reportDir[i] | reportDir[i];
-			reportMotorStatus[i] = ar_reportMotorStatus[i] | reportMotorStatus[i];
-			reportSwEvn[i] = ar_reportSwEvn[i] | reportSwEvn[i];
-			reportUVLO[i] = ar_reportUVLO[i] | reportUVLO[i];
-			reportThermalStatus[i] = ar_reportThermalStatus[i] | reportThermalStatus[i];
-			reportOCD[i] = ar_reportOCD[i] | reportOCD[i];
-			reportStall[i] = ar_reportStall[i] | reportStall[i];
-			overCurrentThreshold[i] = ar_OCThreshold[i] | overCurrentThreshold[i];
-			reportPositionInterval[i] = ar_reportPositionInterval[i] | reportPositionInterval[i];
-			reportPosition[i] = reportPositionInterval[i] > 0;
-		}
-		reportPositionListInterval = alarmAndReport["reportPositionListInterval"] | reportPositionListInterval;
-		reportPositionList = reportPositionListInterval > 0;
-		if (reportPositionList) {
-			for (uint8_t i = 0; i < NUM_OF_MOTOR; i++) {
-				reportPosition[i] = false;
-				reportPositionInterval[i] = 0;
-			}
-		}
-	}
-	Watchdog.reset();
-
-	// Driver Settings
-	{
-		JsonDocument filter;
-		filter["driverSettings"] = true;
-		JsonDocument doc;
-		deserializeJson(doc, jsonBuf, DeserializationOption::Filter(filter));
-		JsonObject driverSettings = doc["driverSettings"];
-		JsonArray ds_homingAtStartup = driverSettings["homingAtStartup"];
-		JsonArray ds_homingDirection = driverSettings["homingDirection"];
-		JsonArray ds_homingSpeed = driverSettings["homingSpeed"];
-		JsonArray ds_homeSwMode = driverSettings["homeSwMode"];
-		JsonArray ds_prohibitMotionOnHomeSw = driverSettings["prohibitMotionOnHomeSw"];
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-		JsonArray ds_limitSwMode = driverSettings["limitSwMode"];
-		JsonArray ds_prohibitMotionOnLimitSw = driverSettings["prohibitMotionOnLimitSw"];
-#endif
-		JsonArray ds_goUntilTimeout = driverSettings["goUntilTimeout"];
-		JsonArray ds_releaseSwTimeout = driverSettings["releaseSwTimeout"];
-		JsonArray ds_stepMode = driverSettings["stepMode"];
-#ifdef DRIVER_POWERSTEP01
-		JsonArray ds_isCurrentMode = driverSettings["isCurrentMode"];
-#endif
-		JsonArray ds_slewRate = driverSettings["slewRate"];
-#ifdef HAVE_BRAKE
-		JsonArray ds_electromagnetBrakeEnable = driverSettings["electromagnetBrakeEnable"];
-		JsonArray ds_brakeTransitionDuration = driverSettings["brakeTransitionDuration"];
-#endif
-#ifdef DRIVER_POWERSTEP01
-		uint16_t slewRateVal[6] = { SR_114V_us, SR_220V_us, SR_400V_us, SR_520V_us, SR_790V_us, SR_980V_us };
-#elif defined(DRIVER_L6470)
-		uint16_t slewRateVal[3] = { SR_180V_us, SR_290V_us, SR_530V_us };
-#endif
-		for (uint8_t i = 0; i < NUM_OF_MOTOR; i++) {
-			bHomingAtStartup[i] = ds_homingAtStartup[i] | bHomingAtStartup[i];
-			homingDirection[i] = ds_homingDirection[i] | homingDirection[i];
-			homingSpeed[i] = ds_homingSpeed[i] | homingSpeed[i];
-			homeSwMode[i] = ds_homeSwMode[i] | homeSwMode[i];
-			bProhibitMotionOnHomeSw[i] = ds_prohibitMotionOnHomeSw[i] | bProhibitMotionOnHomeSw[i];
-#if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
-			limitSwMode[i] = ds_limitSwMode[i] | limitSwMode[i];
-			bProhibitMotionOnLimitSw[i] = ds_prohibitMotionOnLimitSw[i] | bProhibitMotionOnLimitSw[i];
-#endif
-			goUntilTimeout[i] = ds_goUntilTimeout[i] | goUntilTimeout[i];
-			releaseSwTimeout[i] = ds_releaseSwTimeout[i] | releaseSwTimeout[i];
-			microStepMode[i] = ds_stepMode[i] | microStepMode[i];
-#ifdef DRIVER_POWERSTEP01
-			isCurrentMode[i] = ds_isCurrentMode[i] | isCurrentMode[i];
-			slewRateNum[i] = constrain((ds_slewRate[i] | slewRateNum[i]), 0, 5);
-#elif defined(DRIVER_L6470)
-			slewRateNum[i] = constrain((ds_slewRate[i] | slewRateNum[i]), 0, 2);
-#endif
-			slewRate[i] = slewRateVal[slewRateNum[i]];
-#ifdef HAVE_BRAKE
-			const bool brakeEnable = ds_electromagnetBrakeEnable[i] | electromagnetBrakeEnable[i];
-			if (!enableElectromagnetBrake(i, brakeEnable))
-				dbgPrint("Warning: electromagnetBrakeEnable of motor %d not changed (driver not HiZ, or brake not engaged)\n", i + MOTOR_ID_FIRST);
-			brakeTransitionDuration[i] = ds_brakeTransitionDuration[i] | brakeTransitionDuration[i];
-			updateFaultBrakeWait();
-#endif
-		}
-	}
-	Watchdog.reset();
-
-	// Speed Profile
-	{
-		JsonDocument filter;
-		filter["speedProfile"] = true;
-		JsonDocument doc;
-		deserializeJson(doc, jsonBuf, DeserializationOption::Filter(filter));
-		JsonObject speedProfile = doc["speedProfile"];
-		JsonArray sp_acc = speedProfile["acc"];
-		JsonArray sp_dec = speedProfile["dec"];
-		JsonArray sp_maxSpeed = speedProfile["maxSpeed"];
-		JsonArray sp_fullStepSpeed = speedProfile["fullStepSpeed"];
-		JsonArray sp_minSpeed = speedProfile["minSpeed"];
-		for (uint8_t i = 0; i < NUM_OF_MOTOR; i++) {
-			acc[i] = sp_acc[i] | acc[i];
-			dec[i] = sp_dec[i] | dec[i];
-			maxSpeed[i] = sp_maxSpeed[i] | maxSpeed[i];
-			fullStepSpeed[i] = sp_fullStepSpeed[i] | fullStepSpeed[i];
-			minSpeed[i] = sp_minSpeed[i] | minSpeed[i];
-		}
-	}
-	Watchdog.reset();
-
-	// Voltage Mode
-	{
-		JsonDocument filter;
-		filter["voltageMode"] = true;
-		JsonDocument doc;
-		deserializeJson(doc, jsonBuf, DeserializationOption::Filter(filter));
-		JsonObject voltageMode = doc["voltageMode"];
-		JsonArray vm_KVAL_HOLD = voltageMode["KVAL_HOLD"];
-		JsonArray vm_KVAL_RUN = voltageMode["KVAL_RUN"];
-		JsonArray vm_KVAL_ACC = voltageMode["KVAL_ACC"];
-		JsonArray vm_KVAL_DEC = voltageMode["KVAL_DEC"];
-		JsonArray vm_INT_SPEED = voltageMode["INT_SPEED"];
-		JsonArray vm_ST_SLP = voltageMode["ST_SLP"];
-		JsonArray vm_FN_SLP_ACC = voltageMode["FN_SLP_ACC"];
-		JsonArray vm_FN_SLP_DEC = voltageMode["FN_SLP_DEC"];
-		JsonArray vm_STALL_TH = voltageMode["STALL_TH"];
-		JsonArray vm_lowSpeedOptimizeEnable = voltageMode["lowSpeedOptimizeEnable"];
-		JsonArray vm_lowSpeedOptimize = voltageMode["lowSpeedOptimize"];
-		for (uint8_t i = 0; i < NUM_OF_MOTOR; i++) {
-			kvalHold[i] = vm_KVAL_HOLD[i] | kvalHold[i];
-			kvalRun[i] = vm_KVAL_RUN[i] | kvalRun[i];
-			kvalAcc[i] = vm_KVAL_ACC[i] | kvalAcc[i];
-			kvalDec[i] = vm_KVAL_DEC[i] | kvalDec[i];
-			intersectSpeed[i] = vm_INT_SPEED[i] | intersectSpeed[i];
-			startSlope[i] = vm_ST_SLP[i] | startSlope[i];
-			accFinalSlope[i] = vm_FN_SLP_ACC[i] | accFinalSlope[i];
-			decFinalSlope[i] = vm_FN_SLP_DEC[i] | decFinalSlope[i];
-			stallThreshold[i] = vm_STALL_TH[i] | stallThreshold[i];
-			lowSpeedOptimizeEnable[i] = vm_lowSpeedOptimizeEnable[i] | lowSpeedOptimizeEnable[i];
-			lowSpeedOptimizeThreshold[i] = vm_lowSpeedOptimize[i] | lowSpeedOptimizeThreshold[i];
-		}
-	}
-	Watchdog.reset();
-
-#ifdef DRIVER_POWERSTEP01
-	// Current Mode
-	{
-		JsonDocument filter;
-		filter["currentMode"] = true;
-		JsonDocument doc;
-		deserializeJson(doc, jsonBuf, DeserializationOption::Filter(filter));
-		JsonObject currentMode = doc["currentMode"];
-		JsonArray cm_TVAL_HOLD = currentMode["TVAL_HOLD"];
-		JsonArray cm_TVAL_RUN = currentMode["TVAL_RUN"];
-		JsonArray cm_TVAL_ACC = currentMode["TVAL_ACC"];
-		JsonArray cm_TVAL_DEC = currentMode["TVAL_DEC"];
-		JsonArray cm_T_FAST = currentMode["T_FAST"];
-		JsonArray cm_TON_MIN = currentMode["TON_MIN"];
-		JsonArray cm_TOFF_MIN = currentMode["TOFF_MIN"];
-		for (uint8_t i = 0; i < NUM_OF_MOTOR; i++) {
-			tvalHold[i] = cm_TVAL_HOLD[i] | tvalHold[i];
-			tvalRun[i] = cm_TVAL_RUN[i] | tvalRun[i];
-			tvalAcc[i] = cm_TVAL_ACC[i] | tvalAcc[i];
-			tvalDec[i] = cm_TVAL_DEC[i] | tvalDec[i];
-			fastDecaySetting[i] = cm_T_FAST[i] | fastDecaySetting[i];
-			minOnTime[i] = cm_TON_MIN[i] | minOnTime[i];
-			minOffTime[i] = cm_TOFF_MIN[i] | minOffTime[i];
-		}
-	}
-	Watchdog.reset();
-#endif
-
-	// Servo Mode
-	{
-		JsonDocument filter;
-		filter["servoMode"] = true;
-		JsonDocument doc;
-		deserializeJson(doc, jsonBuf, DeserializationOption::Filter(filter));
-		JsonObject servoMode = doc["servoMode"];
-		JsonArray svm_kP = servoMode["kP"];
-		JsonArray svm_kI = servoMode["kI"];
-		JsonArray svm_kD = servoMode["kD"];
-		for (uint8_t i = 0; i < NUM_OF_MOTOR; i++) {
-			kP[i] = svm_kP[i] | kP[i];
-			kI[i] = svm_kI[i] | kI[i];
-			kD[i] = svm_kD[i] | kD[i];
-		}
-	}
-	Watchdog.reset();
+	configNormalize(next);
 
 	// Free the receive buffer BEFORE SD write to reclaim 4 KB of heap.
-	// Then re-serialize from the just-applied globals (same path as printConfigAsJson).
-	// This is more reliable than writing raw received JSON: it avoids any SD.begin()
-	// re-init / FILE_WRITE append-mode race and matches exactly what loadConfig reads.
 	free(jsonBuf);
-	saveCurrentConfigAsJson();
+	{
+		const ConfigSettings previous = cfg;
+		const String previousName = cfgConfigName;
+		cfg = next;
+		cfgConfigName = nextName;
+		if (!saveCurrentConfigAsJson(warnings)) {
+			cfg = previous;
+			cfgConfigName = previousName;
+		}
+	}
 	return;
 
 parse_error:
@@ -1379,9 +946,34 @@ static bool sdSaveConfig() {
 #endif
 }
 
-void saveCurrentConfigAsJson() {
+static void printWarningList(const ConfigWarnings& warnings) {
+	const uint8_t n = warnings.total < CONFIG_WARNING_MAX ? warnings.total : CONFIG_WARNING_MAX;
+	char text[96];
+	for (uint8_t i = 0; i < n; i++) {
+		configWarningText(warnings, i, text, sizeof(text));
+		if (i > 0) SerialUSB.print(',');
+		SerialUSB.print('"');
+		SerialUSB.print(text);
+		SerialUSB.print('"');
+		Watchdog.reset();
+	}
+	if (warnings.total > n) {
+		SerialUSB.print(F(",\"and "));
+		SerialUSB.print(warnings.total - n);
+		SerialUSB.print(F(" more\""));
+	}
+}
+
+bool saveCurrentConfigAsJson(const ConfigWarnings& warnings) {
 	if (sdSaveConfig()) {
-		SerialUSB.println(F("{\"result\":\"ok\",\"message\":\"Saved to SD. Reboot (send 'R') to apply.\"}"));
+		SerialUSB.print(F("{\"result\":\"ok\",\"message\":\"Saved to SD. Reboot (send 'R') to apply.\""));
+		if (warnings.total > 0) {
+			SerialUSB.print(F(",\"warnings\":["));
+			printWarningList(warnings);
+			SerialUSB.print(']');
+		}
+		SerialUSB.println('}');
+		return true;
 	} else {
 #ifdef HAVE_SD
 		SerialUSB.println(sdInitializeSucceeded
@@ -1390,6 +982,7 @@ void saveCurrentConfigAsJson() {
 #else
 		SerialUSB.println(F("{\"result\":\"error\",\"message\":\"No SD support on this board\"}"));
 #endif
+		return false;
 	}
 }
 

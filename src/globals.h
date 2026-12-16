@@ -57,6 +57,7 @@ constexpr char defaultConfigFilename[] = "/config.txt";
 constexpr uint8_t MAX_CONFIG_FILENAME = 64;
 extern char configFilename[MAX_CONFIG_FILENAME];
 extern String configName;
+extern String cfgConfigName; // the name of the saved settings (cfg, loadConfig.h)
 extern String configTargetProduct;
 extern bool sdInitializeSucceeded;
 extern bool configFileOpenSucceeded;
@@ -75,16 +76,18 @@ extern MotorDriver stepper[]; // boardsSpecific.cpp
 #define MOTOR_ID_LAST   NUM_OF_MOTOR
 
 // Network
-extern uint8_t mac[6], mac_from_config[6], myId;
+extern uint8_t mac[6], myId;
+// The network values before the DIP switch ID is added, read at boot (initEthernet()).
+extern uint8_t bootIpLast, bootMacLast;
+extern uint16_t bootOutPort;
 extern IPAddress
     myIp,
-    myIp_from_config,
     destIp,
     dns,
     gateway,
     subnet;
 const IPAddress broadcastIp(255, 255, 255, 255);
-extern unsigned int inPort, outPort, outPort_from_config;
+extern unsigned int inPort, outPort;
 // EthernetUDP that gives the socket number (protected in the library), for reading the
 // socket registers of the W5500 (readDestMac()). Otherwise the same as EthernetUDP.
 class StepUdp : public EthernetUDP

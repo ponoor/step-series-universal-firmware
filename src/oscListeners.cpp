@@ -2494,7 +2494,7 @@ void goToDir(uint8_t motorID, bool dir, int32_t pos)
     if (isCorrectMotorId(motorID))
     {
         uint8_t motorId = motorID - MOTOR_ID_FIRST;
-        if (checkMotionStartConditions(motorId, dir, false))
+        if (checkMotionStartConditions(motorId, dir, true))
         {
             commitMotionStart(motorId);
             if (clearBusyForGoTo(motorId))
@@ -2511,7 +2511,7 @@ void goToDir(uint8_t motorID, bool dir, int32_t pos)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            if (checkMotionStartConditions(i, dir, false))
+            if (checkMotionStartConditions(i, dir, true))
             {
                 commitMotionStart(i);
                 if (clearBusyForGoTo(i))
@@ -2690,7 +2690,7 @@ void goHome(OscMessage &msg)
     {
         uint8_t motorId = motorID - MOTOR_ID_FIRST;
         dir = checkGoToDirection(motorId, 0);
-        if (checkMotionStartConditions(motorId, dir, false))
+        if (checkMotionStartConditions(motorId, dir, true))
         {
             commitMotionStart(motorId);
             if (clearBusyForGoTo(motorId))
@@ -2706,7 +2706,7 @@ void goHome(OscMessage &msg)
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             dir = checkGoToDirection(i, 0);
-            if (checkMotionStartConditions(i, dir, false))
+            if (checkMotionStartConditions(i, dir, true))
             {
                 commitMotionStart(i);
                 if (clearBusyForGoTo(i))
@@ -2727,7 +2727,7 @@ void goMark(OscMessage &msg)
     {
         uint8_t motorId = motorID - MOTOR_ID_FIRST;
         dir = checkGoToDirection(motorId, stepper[motorId].getMark());
-        if (checkMotionStartConditions(motorId, dir, false))
+        if (checkMotionStartConditions(motorId, dir, true))
         {
             commitMotionStart(motorId);
             if (clearBusyForGoTo(motorId))
@@ -2743,7 +2743,7 @@ void goMark(OscMessage &msg)
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
             dir = checkGoToDirection(i, stepper[i].getMark());
-            if (checkMotionStartConditions(i, dir, false))
+            if (checkMotionStartConditions(i, dir, true))
             {
                 commitMotionStart(i);
                 if (clearBusyForGoTo(i))

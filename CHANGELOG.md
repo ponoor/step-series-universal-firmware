@@ -28,6 +28,7 @@ These changes are visible to OSC clients, the config tool and configuration file
 - `{` with `{` or `}` inside a string (e.g. in `configName`) was cut off there.
 - USB serial `T`: `ocd` and `stall` were always `false`; they now show the flags of the last status read (a few ms old), also with the reports disabled.
 - A save without a configuration loaded at start wrote `configVersion` `[-1,0]` and `targetProduct` `"---"`; it now writes the config version and product of the firmware.
+- `/goToDir`, `/goHome` and `/goMark` during `/homing` now cancel the homing, as `/goTo` does. The homing state was kept: `GoUntilTimeout` with a hard stop came later, or the release from the switch overrode the new motion.
 
 ### Added
 

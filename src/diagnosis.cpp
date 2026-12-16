@@ -728,6 +728,7 @@ void receiveConfigJson() {
 
 	uint16_t pos = 0;
 	int depth = 1;
+	bool inString = false, escaped = false; // braces in a string do not count
 	uint32_t startTime = millis();
 
 	// The opening '{' was already consumed as the command byte
@@ -757,8 +758,14 @@ void receiveConfigJson() {
 			return;
 		}
 		jsonBuf[pos++] = c;
-		if (c == '{') depth++;
-		else if (c == '}') { depth--; }
+		if (escaped) escaped = false;
+		else if (inString) {
+			if (c == '\\') escaped = true;
+			else if (c == '"') inString = false;
+		}
+		else if (c == '"') inString = true;
+		else if (c == '{') depth++;
+		else if (c == '}') depth--;
 	}
 	jsonBuf[pos] = '\0';
 	Watchdog.reset();

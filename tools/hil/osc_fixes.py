@@ -204,7 +204,8 @@ def section1(b: Bench):
     b.case("s1 /setReleaseSwTimeout 1 -100: ArgumentOutOfRange, unchanged",
            b.errors(t) == [("/error/command", ["ArgumentOutOfRange", "1"])] and b.timeout_rel(1) == 8765, (b.errors(t), b.timeout_rel(1)))
     t = b.send("/setGoUntilTimeout", 255, -1)
-    b.case("s1 /setGoUntilTimeout 255 -1: ArgumentOutOfRange 255", b.errors(t) == [("/error/command", ["ArgumentOutOfRange", "255"])], b.errors(t))
+    b.case("s1 /setGoUntilTimeout 255 -1: ArgumentOutOfRange of each motor",
+           b.errors(t) == [("/error/command", ["ArgumentOutOfRange", str(i + 1)]) for i in range(b.cfg.board.num_motors)], b.errors(t))
 
     # /setElPos
     b.hiz(1)

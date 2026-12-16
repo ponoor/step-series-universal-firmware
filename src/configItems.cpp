@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 const char *const configSectionNames[CONFIG_SECTION_COUNT] = {
     "network", "alarmAndReport", "driverSettings", "speedProfile", "voltageMode", "currentMode", "servoMode"};
@@ -336,4 +337,20 @@ void configWriteSection(const ConfigSettings &c, uint8_t section, JsonObject jso
             }
         }
     }
+}
+
+bool configFilenameAllowed(const char *path)
+{
+    const size_t len = strlen(path);
+    if (len < 2 || len > 63 || path[0] != '/')
+        return false;
+    for (const char *p = path + 1; *p; p++)
+    {
+        if ((unsigned char)*p < 0x20 || *p == '"' || *p == '\\' || *p == '/')
+            return false;
+    }
+    if (strcasecmp(path, "/config.txt") == 0)
+        return true;
+    const char *dot = strrchr(path, '.');
+    return path[1] != '.' && dot && strcasecmp(dot, ".json") == 0;
 }

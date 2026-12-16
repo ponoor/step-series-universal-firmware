@@ -825,7 +825,7 @@ parse_error:
 
 
 void receiveFilename() {
-	char buf[MAX_CONFIG_FILENAME];
+	char buf[MAX_CONFIG_FILENAME + 1]; // one more, to tell a name that is too long
 	uint8_t idx = 0;
 	uint32_t t = millis();
 	// Typed by hand, the characters can be more than the watchdog early warning apart:
@@ -843,19 +843,14 @@ void receiveFilename() {
 		if (SerialUSB.available()) {
 			char c = SerialUSB.read();
 			if (c == '\n' || c == '\r') break;
-			if (idx < MAX_CONFIG_FILENAME - 1) buf[idx++] = c;
+			if (idx < MAX_CONFIG_FILENAME) buf[idx++] = c;
 			t = millis();
 		}
 	}
 	buf[idx] = '\0';
 
-	if (idx < 2 || buf[0] != '/') {
-		SerialUSB.println(F("{\"result\":\"error\",\"message\":\"Filename must start with /\"}"));
-		return;
-	}
-	char* dot = strrchr(buf, '.');
-	if (!dot || (strcasecmp(dot, ".json") != 0 && strcasecmp(dot, ".txt") != 0)) {
-		SerialUSB.println(F("{\"result\":\"error\",\"message\":\"Filename must end with .json or .txt\"}"));
+	if (!configFilenameAllowed(buf)) {
+		SerialUSB.println(F("{\"result\":\"error\",\"message\":\"Filename must be /config.txt or /*.json (not starting with '.'), at most 63 bytes\"}"));
 		return;
 	}
 

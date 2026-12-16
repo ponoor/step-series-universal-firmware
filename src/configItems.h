@@ -70,6 +70,11 @@ struct ConfigSettings
 
 // Upper ends of the speed settings [step/s, step/s/s]: the largest values of the registers.
 // Also used by the OSC commands, so that a variable (and a save) never exceeds them.
+// True for a file name of the SD save that the board reads at start: "/config.txt", or a
+// *.json file in the root whose name does not start with '.'. At most 63 bytes (with the
+// '/'), no '"', '\\' or control characters.
+bool configFilenameAllowed(const char *path);
+
 constexpr float CFG_MAX_ACC = 59575.0f;       // ACC 0xFFE
 constexpr float CFG_MAX_DEC = 59590.0f;       // DEC 0xFFF
 constexpr float CFG_MAX_SPEED = 15610.0f;     // MAX_SPEED 0x3FF

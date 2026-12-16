@@ -17,6 +17,7 @@ These changes are visible to OSC clients, the config tool and configuration file
 - STEP400 limit switch: with the limit switch mode "user" and `/setProhibitMotionOnLimitSw` on, a motor running toward the switch is now stopped (hard stop) when the switch closes. Before, only the next command was refused.
 - `/setLowSpeedOptimizeThreshold` replies `/lowSpeedOptimizeThreshold`, as the get command.
 - `/enableServoMode 0` to a motor that is not in the servo mode does nothing. It stopped the motor and cancelled `/homing`.
+- USB serial `F<filename>` accepts only the names the board reads at start: `/config.txt` or a `*.json` file in the root not starting with `.`, at most 63 bytes, without `"` or `\\`. Other names are answered with `"result":"error"` (they were accepted or cut off, and the saved file was not read back).
 
 ### Fixed
 

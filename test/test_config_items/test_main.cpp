@@ -179,9 +179,27 @@ static void roundTrip(const ConfigBoard &board)
 static void test_round_trip_step400() { roundTrip(step400); }
 static void test_round_trip_step800() { roundTrip(step800); }
 
+void test_filename_of_the_save()
+{
+    const char *ok[] = {"/config.txt", "/CONFIG.TXT", "/a.json", "/My Config.JSON"};
+    for (const char *p : ok)
+        TEST_ASSERT_TRUE_MESSAGE(configFilenameAllowed(p), p);
+    const char *ng[] = {"", "/", "a.json", "/a.txt", "/.a.json", "/d/a.json", "/a\"b.json", "/a\\b.json", "/a\tb.json", "/a.jsonx"};
+    for (const char *p : ng)
+        TEST_ASSERT_FALSE_MESSAGE(configFilenameAllowed(p), p);
+    char name[70];
+    memset(name, 'a', sizeof(name));
+    name[0] = '/';
+    memcpy(name + 58, ".json", 6); // 63 bytes
+    TEST_ASSERT_TRUE(configFilenameAllowed(name));
+    memcpy(name + 59, ".json", 6); // 64 bytes
+    TEST_ASSERT_FALSE(configFilenameAllowed(name));
+}
+
 int main()
 {
     UNITY_BEGIN();
+    RUN_TEST(test_filename_of_the_save);
     RUN_TEST(test_tval_is_clamped_to_64);
     RUN_TEST(test_no_wrap_around);
     RUN_TEST(test_wrong_types_keep_the_value);

@@ -14,6 +14,7 @@ These changes are visible to OSC clients, the config tool and configuration file
 - Values that wrapped around or were masked are now refused with `ArgumentOutOfRange`: `/setMicrostepMode` outside 0-7 (8 and above were taken as 7), `/setOverCurrentThreshold` and `/setStallThreshold` outside the register (`-1` set the largest threshold), and the values of `/setSpeedProfileRaw`, `/setMaxSpeedRaw`, `/setMinSpeedRaw`, `/setFullstepSpeedRaw`, `/setAccRaw`, `/setDecRaw` outside the register width.
 - Negative speeds of `/setMaxSpeed`, `/setMinSpeed`, `/setFullstepSpeed`, `/setLowSpeedOptimizeThreshold` and `/setSpeedProfile` are refused with `ArgumentOutOfRange` (they set the largest speed). Speeds above the register range, and the accelerations of `/setAcc`, `/setDec`, `/setSpeedProfile` outside it, are kept and saved clamped to the range.
 - A float outside the 32-bit integer range given for an integer argument is refused with `/error/osc WrongDataType`.
+- `/setLowSpeedOptimizeThreshold` replies `/lowSpeedOptimizeThreshold`, as the get command.
 
 ### Fixed
 

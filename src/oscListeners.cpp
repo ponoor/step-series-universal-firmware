@@ -1054,6 +1054,7 @@ void setLowSpeedOptimizeThreshold(OscMessage &msg)
             lowSpeedOptimizeThreshold[i] = cfg.lowSpeedOptimizeThreshold[i] = _lowSpdOptThreshold;
             if (lowSpeedOptimizeEnable[i])
                 stepper[i].setMinSpeed(_lowSpdOptThreshold);
+            getLowSpeedOptimizeThreshold(i);
         });
 }
 void getLowSpeedOptimizeThreshold(OscMessage &msg)

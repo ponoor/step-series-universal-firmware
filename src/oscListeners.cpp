@@ -3063,7 +3063,7 @@ void enableServoMode(uint8_t motorId, bool enable)
         resetServoState(motorId);
         isServoMode[motorId] = true;
     }
-    else
+    else if (isServoMode[motorId]) // else nothing: a motion or /homing keeps going
     {
         cancelPendingMotion(motorId);
         if (brakeAllowsStop(motorId))

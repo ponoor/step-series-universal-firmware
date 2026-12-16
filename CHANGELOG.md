@@ -15,6 +15,7 @@ These changes are visible to OSC clients, the config tool and configuration file
 - Negative speeds of `/setMaxSpeed`, `/setMinSpeed`, `/setFullstepSpeed`, `/setLowSpeedOptimizeThreshold` and `/setSpeedProfile` are refused with `ArgumentOutOfRange` (they set the largest speed). Speeds above the register range, and the accelerations of `/setAcc`, `/setDec`, `/setSpeedProfile` outside it, are kept and saved clamped to the range.
 - A float outside the 32-bit integer range given for an integer argument is refused with `/error/osc WrongDataType`.
 - `/setLowSpeedOptimizeThreshold` replies `/lowSpeedOptimizeThreshold`, as the get command.
+- `/enableServoMode 0` to a motor that is not in the servo mode does nothing. It stopped the motor and cancelled `/homing`.
 
 ### Fixed
 

@@ -611,9 +611,14 @@ void serializeConfigSectionsTo(Print& out) {
 		JsonObject obj = doc.to<JsonObject>();
 		obj["configName"] = cfgConfigName;
 		JsonArray cfgVer = obj["configVersion"].to<JsonArray>();
-		cfgVer.add(loadedConfigVersion[0]);
-		cfgVer.add(loadedConfigVersion[1]);
-		obj["targetProduct"] = configTargetProduct;
+		// Without a configuration loaded at start, the version and product of this
+		// firmware: the next boot applies the saved file.
+		cfgVer.add(configFileParseSucceeded ? loadedConfigVersion[0] : (int8_t)applicableConfigVersion[0]);
+		cfgVer.add(configFileParseSucceeded ? loadedConfigVersion[1] : (int8_t)applicableConfigVersion[1]);
+		if (configFileParseSucceeded)
+			obj["targetProduct"] = configTargetProduct;
+		else
+			obj["targetProduct"] = PRODUCT_NAME;
 		out.print(F("\"information\":"));
 		serializeJson(doc, out);
 	}

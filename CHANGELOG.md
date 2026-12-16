@@ -27,6 +27,7 @@ These changes are visible to OSC clients, the config tool and configuration file
 - `{` also reads the old key `goUnitlTimeout`, as the file does.
 - `{` with `{` or `}` inside a string (e.g. in `configName`) was cut off there.
 - USB serial `T`: `ocd` and `stall` were always `false`; they now show the flags of the last status read (a few ms old), also with the reports disabled.
+- A save without a configuration loaded at start wrote `configVersion` `[-1,0]` and `targetProduct` `"---"`; it now writes the config version and product of the firmware.
 
 ### Added
 

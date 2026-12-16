@@ -604,12 +604,17 @@ void testBrake(){
 // Serialize all config sections (excluding "board") to any Print stream.
 // Each section uses a scoped JsonDocument freed before the next begins.
 // Caller is responsible for outer braces and any preceding content.
+// The saved settings (cfg); '{' passes the settings it is about to save.
 void serializeConfigSectionsTo(Print& out) {
+	serializeConfigSectionsTo(out, cfg, cfgConfigName);
+}
+
+void serializeConfigSectionsTo(Print& out, const ConfigSettings& c, const String& name) {
 	// Information (first section - no leading comma)
 	{
 		JsonDocument doc;
 		JsonObject obj = doc.to<JsonObject>();
-		obj["configName"] = cfgConfigName;
+		obj["configName"] = name;
 		JsonArray cfgVer = obj["configVersion"].to<JsonArray>();
 		// Without a configuration loaded at start, the version and product of this
 		// firmware: the next boot applies the saved file.
@@ -624,11 +629,11 @@ void serializeConfigSectionsTo(Print& out) {
 	}
 	Watchdog.reset();
 
-	// The saved settings (cfg), not the running values
+	// The saved settings, not the running values
 	for (uint8_t section = 0; section < CONFIG_SECTION_COUNT; section++) {
 		if (!configSectionUsed(section, configBoard)) continue;
 		JsonDocument doc;
-		configWriteSection(cfg, section, doc.to<JsonObject>(), configBoard);
+		configWriteSection(c, section, doc.to<JsonObject>(), configBoard);
 		out.print(F(",\""));
 		out.print(configSectionNames[section]);
 		out.print(F("\":"));
@@ -810,15 +815,11 @@ void receiveConfigJson() {
 
 	// Free the receive buffer BEFORE SD write to reclaim 4 KB of heap.
 	free(jsonBuf);
-	{
-		const ConfigSettings previous = cfg;
-		const String previousName = cfgConfigName;
+	// next is written to the card; cfg takes it only when the save succeeded (no second
+	// copy on the stack to restore cfg).
+	if (saveCurrentConfigAsJson(next, nextName, warnings)) {
 		cfg = next;
 		cfgConfigName = nextName;
-		if (!saveCurrentConfigAsJson(warnings)) {
-			cfg = previous;
-			cfgConfigName = previousName;
-		}
 	}
 	return;
 
@@ -908,7 +909,7 @@ static void sdTempName(char* tmp, size_t size) {
 	}
 }
 
-static bool sdSaveConfig() {
+static bool sdSaveConfig(const ConfigSettings& c, const String& name) {
 #ifdef HAVE_SD
 	if (!sdInitializeSucceeded) {
 		return false;
@@ -927,7 +928,7 @@ static bool sdSaveConfig() {
 	file.open(tmp, O_RDWR | O_CREAT);
 	if (file.isOpen()) {
 		file.print(F("{"));
-		serializeConfigSectionsTo(file);
+		serializeConfigSectionsTo(file, c, name);
 		file.println(F("}"));
 		ok = !file.getWriteError();
 		ok = file.close() && ok;
@@ -965,8 +966,8 @@ static void printWarningList(const ConfigWarnings& warnings) {
 	}
 }
 
-bool saveCurrentConfigAsJson(const ConfigWarnings& warnings) {
-	if (sdSaveConfig()) {
+bool saveCurrentConfigAsJson(const ConfigSettings& c, const String& name, const ConfigWarnings& warnings) {
+	if (sdSaveConfig(c, name)) {
 		SerialUSB.print(F("{\"result\":\"ok\",\"message\":\"Saved to SD. Reboot (send 'R') to apply.\""));
 		if (warnings.total > 0) {
 			SerialUSB.print(F(",\"warnings\":["));
@@ -988,7 +989,7 @@ bool saveCurrentConfigAsJson(const ConfigWarnings& warnings) {
 }
 
 void saveCurrentConfigToSd() {
-	if (sdSaveConfig()) {
+	if (sdSaveConfig(cfg, cfgConfigName)) {
 		sendOneDatum("/saveConfig", "Saved to SD. Reboot to apply.");
 	} else {
 #ifdef HAVE_SD

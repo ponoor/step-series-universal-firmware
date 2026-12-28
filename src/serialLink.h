@@ -50,8 +50,8 @@ struct SerialLink
 
 // A valid OSC message was received on serial.
 void serialLinkReceived(SerialLink &link, uint32_t nowMs);
-// The board itself did not read serial for a while (SD card, '{', 'G'): the timeout starts
-// again. No effect when it does not run.
+// The board itself did not read serial for a while (SD card, 'G'), or '{' or 'F' took the
+// bytes: the timeout starts again. No effect when it does not run.
 void serialLinkRestart(SerialLink &link, uint32_t nowMs);
 // A motion command to the motor was carried out. OSC_SOURCE_NONE (a step of a running
 // homing) changes nothing.
@@ -59,7 +59,8 @@ void serialLinkMotorMoved(SerialLink &link, uint8_t motorId, OscSource source);
 // A stop or HiZ command to the motor, or the motor went HiZ.
 void serialLinkMotorStopped(SerialLink &link, uint8_t motorId);
 bool serialLinkNotifies(const SerialLink &link, uint32_t nowMs);
-// Every pass of loop(), after the received bytes were handled. Except with SERIAL_LINK_OK,
+// Every pass of loop(), after the received bytes were handled, and while '{' or 'F' waits for
+// the host. Except with SERIAL_LINK_OK,
 // motors gets the motors to stop (may be 0) and the set is empty afterwards.
 SerialLinkEvent serialLinkPoll(SerialLink &link, uint32_t nowMs, bool dtr, uint16_t &motors);
 

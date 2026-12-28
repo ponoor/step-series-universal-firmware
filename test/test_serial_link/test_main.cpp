@@ -116,7 +116,7 @@ void test_restart_gives_a_full_timeout()
 {
     SerialLink link = linkedAt(0);
     serialLinkMotorMoved(link, 0, OSC_SOURCE_SERIAL);
-    serialLinkRestart(link, 10000); // '{' held loop() for 10 s
+    serialLinkRestart(link, 10000); // the board did not poll for 10 s
     TEST_ASSERT_EQUAL(SERIAL_LINK_OK, serialLinkPoll(link, 10999, true, motors));
     TEST_ASSERT_EQUAL(SERIAL_LINK_TIMEOUT, serialLinkPoll(link, 11000, true, motors));
     TEST_ASSERT_EQUAL_HEX16(0x01, motors);
@@ -137,6 +137,26 @@ void test_restart_after_the_timeout_does_not_start_it()
     TEST_ASSERT_EQUAL(SERIAL_LINK_TIMEOUT, serialLinkPoll(link, 1000, true, motors));
     serialLinkRestart(link, 1100);
     TEST_ASSERT_EQUAL(SERIAL_LINK_OK, serialLinkPoll(link, 5000, true, motors));
+}
+
+// '{' was cut off: polled while it waits, restarted when it gives up after 10 s.
+void test_the_timeout_runs_while_a_command_waits()
+{
+    SerialLink link = linkedAt(0);
+    serialLinkMotorMoved(link, 0, OSC_SOURCE_SERIAL);
+    uint32_t stoppedAt = 0;
+    for (uint32_t t = 200; t <= 10200; t++)
+    {
+        if (serialLinkPoll(link, t, true, motors) == SERIAL_LINK_TIMEOUT)
+        {
+            TEST_ASSERT_EQUAL(0, stoppedAt);
+            TEST_ASSERT_EQUAL_HEX16(0x01, motors);
+            stoppedAt = t;
+        }
+    }
+    TEST_ASSERT_EQUAL(1000, stoppedAt);
+    serialLinkRestart(link, 10200);
+    TEST_ASSERT_EQUAL(SERIAL_LINK_OK, serialLinkPoll(link, 20000, true, motors));
 }
 
 void test_link_comes_back_after_a_timeout()
@@ -191,6 +211,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_restart_gives_a_full_timeout);
     RUN_TEST(test_restart_does_not_hide_a_closed_port);
     RUN_TEST(test_restart_after_the_timeout_does_not_start_it);
+    RUN_TEST(test_the_timeout_runs_while_a_command_waits);
     RUN_TEST(test_link_comes_back_after_a_timeout);
     RUN_TEST(test_reports_for_3_s_after_the_last_message);
     RUN_TEST(test_an_old_link_does_not_come_back_after_the_wrap);

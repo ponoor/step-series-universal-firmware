@@ -31,6 +31,10 @@ private:
 // Every pass of loop(): reads the waiting bytes up to one frame or one diagnosis command,
 // handles it, then checks whether the host is gone.
 void updateSerialOsc();
+// Stops the motors moved from serial if the host is gone. Also called by '{' and 'F' while
+// they wait for the host (up to 10 s without loop()): the bytes they receive do not count as
+// a message, since a /softStop among them would not be carried out either.
+void checkSerialLink();
 // Whether the message being sent now goes to serial: the reply to a frame, or a report
 // shortly after one.
 bool sendsToSerial();

@@ -757,6 +757,7 @@ void receiveConfigJson() {
 			Watchdog.reset();
 			lastWdtReset = now;
 		}
+		checkSerialLink(); // loop() does not run
 		if ((now - startTime) > 10000UL) {
 			while (SerialUSB.available()) SerialUSB.read(); // drain so stale bytes don't fire commands
 			free(jsonBuf);
@@ -849,6 +850,7 @@ void receiveFilename() {
 			Watchdog.reset();
 			lastWdtReset = now;
 		}
+		checkSerialLink(); // loop() does not run
 		if (SerialUSB.available()) {
 			char c = SerialUSB.read();
 			if (c == '\n' || c == '\r') break;

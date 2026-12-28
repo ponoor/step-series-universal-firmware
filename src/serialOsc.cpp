@@ -112,8 +112,8 @@ static void handleFrame(bool complete)
 static void handleCommand(uint8_t command)
 {
     diagnosisCommand(command);
-    // These hold the loop, '{' and 'F' while they wait for the host (up to 10 s): the
-    // messages of the host could not be handled meanwhile.
+    // These hold the loop: the messages of the host could not be handled meanwhile. No
+    // effect if checkSerialLink() has stopped the motors while '{' or 'F' waited.
     if (command == '{' || command == 'F' || command == 'G')
         restartSerialLinkTimeout();
 }
@@ -163,10 +163,8 @@ static void stopMotors(uint16_t motors)
     }
 }
 
-void updateSerialOsc()
+void checkSerialLink()
 {
-    // The bytes first: messages that waited while the loop was busy keep the link.
-    receiveSerial();
     uint16_t motors;
     // Not "!SerialUSB": that waits 10 ms.
     const SerialLinkEvent event = serialLinkPoll(serialLink, millis(), SerialUSB.dtr(), motors);
@@ -180,4 +178,11 @@ void updateSerialOsc()
     // After the stop: printing can wait 70 ms for a host that does not read.
     dbgPrint("USB serial host %s, motors stopped: 0x%02X\n",
              event == SERIAL_LINK_CLOSED ? "closed the port" : "timed out", motors);
+}
+
+void updateSerialOsc()
+{
+    // The bytes first: messages that waited while the loop was busy keep the link.
+    receiveSerial();
+    checkSerialLink();
 }

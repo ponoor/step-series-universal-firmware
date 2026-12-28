@@ -301,6 +301,19 @@ send then failed (41 ms, the send pause) and the board reached the client 1-2 s 
 So the bench sends only from the connected adapter. Each run saves the wall clock samples
 (`clock_wall_minus_mono.npy`) used to move the pcap times to `time.monotonic()`.
 
+## OSC over USB serial (`serial_osc_checks.py`)
+
+Checks of the SLIP frames on USB serial (`src/serialOsc.h`), over USB and the network, without
+the AD2. Needs the HIL_PROBE build; writes nothing to the SD card.
+
+```bash
+.venv/bin/python serial_osc_checks.py                # S1-S8, no motor moves
+.venv/bin/python serial_osc_checks.py --motor        # also S9-S13, motors 1 and 2 turn (no load)
+.venv/bin/python serial_osc_checks.py --only M1      # unplug the USB cable when asked
+```
+
+S8 gives the time the board waits for a host that does not read (`serialSend` max).
+
 ## How it works
 
 - **Recording**: Digital In in record mode with sample compression

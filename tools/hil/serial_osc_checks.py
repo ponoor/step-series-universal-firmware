@@ -576,7 +576,10 @@ def s18(b):
 
 def s19(b):
     """Servo mode toward a far target, limited to SPEED by the maximum speed."""
-    profile = b.ask("/getSpeedProfile", 1, "/speedProfile")
+    # The settings, not /getSpeedProfile: that gives the values rounded by the driver, and a
+    # later save would keep them.
+    settings = b.host.json("G")["speedProfile"]
+    profile = [settings[k][0] for k in ("acc", "dec", "maxSpeed")]
     b.udp("/setSpeedProfile", 1, 1000.0, 1000.0, SPEED)
     try:
         time.sleep(0.2)

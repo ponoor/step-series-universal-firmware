@@ -3,9 +3,15 @@
     .venv/bin/python serial_osc_checks.py [--config bench.step400.toml] [--motor] [--only S1,S5]
     .venv/bin/python serial_osc_checks.py --only M1     # unplug the USB cable when asked
 
-Needs the HIL_PROBE build (preflight). Writes nothing to the SD card. S1-S8 move no motor.
-With --motor also S9-S13: motors 1 and 2 turn slowly (200 steps/s), without a load. An axis
-without a motor will do, the speed is read from the driver. The brake must be disabled.
+Needs the HIL_PROBE build (preflight). S1-S8 move no motor. With --motor also S9-S13: motors
+1 and 2 turn slowly (200 steps/s), without a load. An axis without a motor will do, the speed
+is read from the driver. The brake must be disabled, the HOME switch open.
+
+Only when named with --only (motors 1 and 2 turn):
+  S14  saves the settings the board has now to the SD card, three times
+  S15-S17  '{' and 'F' cut off by the host: the board does not run loop() for 10 s / 2 s
+  S18  enables the brake output of motor 1 for the test (moves a connected brake)
+  S19, S20  servo mode and /homing
 
 M1 (manual): the time from unplugging the USB cable to the stop. The board needs its own
 power supply, and the network stays connected.
@@ -57,6 +63,7 @@ class SerialHost:
         self.text = ""
         self.malformed = 0
         self.lock = threading.Lock()
+        self.tx_lock = threading.Lock()  # a heartbeat must not end up inside a '{...}'
         self.reading = threading.Event()
         self.reading.set()
         self.beat = threading.Event()  # set: /getVersion every 250 ms, as the config tool
@@ -118,7 +125,8 @@ class SerialHost:
             self.malformed += 1
 
     def raw(self, data: bytes):
-        self.ser.write(data)
+        with self.tx_lock:
+            self.ser.write(data)
 
     def send(self, address: str, *args):
         self.raw(slip(osc(address, *args)))
@@ -183,6 +191,47 @@ class Bench:
     def speed(self, motor: int) -> float:
         return self.link.request("/getSpeed", motor, reply="/speed", timeout=0.3,
                                  predicate=lambda a: a[0] == motor).args[1]
+
+    def ask(self, address: str, motor: int, reply: str) -> list:
+        e = self.link.request(address, motor, reply=reply, timeout=0.3, predicate=lambda a: a[0] == motor)
+        return list(e.args)[1:]
+
+    def travel_s(self, motor: int, pos0: int) -> float:
+        """Travel since pos0 as seconds at SPEED."""
+        d = self.ask("/getPosition", motor, "/position")[0] - pos0
+        d = (d + 2**21) % 2**22 - 2**21  # ABS_POS has 22 bits
+        return abs(d) / 2 ** self.ask("/getMicrostepMode", motor, "/microstepMode")[0] / SPEED
+
+    def last_frame(self) -> float:
+        """Ends the heartbeats; returns the time of a last message."""
+        self.host.beat.clear()
+        time.sleep(0.3)
+        self.host.ask("/getVersion", reply="/version")
+        return time.monotonic()
+
+    def reopen(self):
+        self.host = SerialHost(self.cfg.serial_port)
+
+    def lost_both_ways(self, name: str, start, after=None):
+        """start() moves motor 1 from serial. It must stop on the timeout and on DTR low."""
+        for way in ("timeout", "DTR"):
+            self.host.beat.set()
+            start()
+            if way == "timeout":
+                dt = self.time_to_stop(1, self.last_frame())
+                ok = dt is not None and 0.9 <= dt <= 1.4
+            else:
+                t = time.monotonic()
+                self.host.ser.dtr = False
+                dt = self.time_to_stop(1, t)
+                self.host.ser.dtr = True
+                self.host.beat.clear()
+                ok = dt is not None and dt < 0.4
+            time.sleep(0.5)
+            v = self.speed(1)
+            extra = after() if after else (True, None)
+            self.case(f"{name}, {way}: the motor stops and stays stopped", ok and abs(v) < 1 and extra[0],
+                      {"s": dt, "speed": v, "state": extra[1]})
 
     def time_to_stop(self, motor: int, t0: float, timeout: float = 4.0) -> float | None:
         """Seconds from t0 until the motor has slowed below half of its speed."""
@@ -409,8 +458,162 @@ def s13(b):
     t = time.monotonic()
     b.host.close()
     dt = b.time_to_stop(1, t)
-    b.host = SerialHost(b.cfg.serial_port)
+    b.reopen()
     b.case("S13 the port is closed: the motor stops", dt is not None and dt < 1.3, dt)
+
+
+def s14(b):
+    """The board does not read serial while it writes the card: no false stop."""
+    h = b.host
+    settings = h.json("G")
+    settings.pop("board")
+    save = json.dumps(settings, separators=(",", ":")).encode()
+    h.beat.set()
+    for name, start, address in (("'{'", lambda: h.raw(save), None),
+                                 ("/saveConfig from serial", lambda: h.send("/saveConfig"), "/saveConfig"),
+                                 ("/saveConfig from UDP", lambda: b.udp("/saveConfig"), None)):
+        b.spin(1, via_serial=True)
+        with h.lock:
+            h.text = ""
+        pos0, t0, t_ns = b.ask("/getPosition", 1, "/position")[0], time.monotonic(), time.monotonic_ns()
+        start()
+        if name == "'{'":
+            saved = '"result":"ok"' in h.text_until("}\r\n")
+        elif address:
+            saved = bool(h.wait(t0, address, timeout=3))
+        else:
+            saved = b.link.wait_for("/saveConfig", 3.0, t_ns) is not None
+        took = time.monotonic() - t0
+        time.sleep(1.5)  # longer than the timeout
+        elapsed, travel = time.monotonic() - t0, b.travel_s(1, pos0)
+        b.case(f"S14 {name} saves, the motor keeps its speed",
+               saved and "motors stopped" not in h.text and abs(travel - elapsed) < 0.1,
+               {"save s": round(took, 3), "elapsed s": round(elapsed, 3), "travel s": round(travel, 3)})
+        h.send("/softStop", 1)
+        time.sleep(0.4)
+    h.beat.clear()
+
+
+def cut_off(b, name: str, data: bytes, close: bool, limit: tuple[float, float]):
+    """The board answers nothing while it waits for the rest of data: the time to the stop is
+    taken from the travel (less 0.1 s, half of the deceleration at 1000 steps/s2)."""
+    b.host.beat.set()
+    b.spin(2, via_serial=False)
+    b.spin(1, via_serial=True)
+    b.last_frame()
+    pos0, t0 = b.ask("/getPosition", 1, "/position")[0], time.monotonic()
+    b.host.send("/getVersion")
+    b.host.raw(data)
+    if close:
+        time.sleep(0.05)
+        b.host.close()
+    held = None
+    while time.monotonic() < t0 + 16:
+        try:
+            v = b.speed(1)
+        except Exception:
+            continue
+        held = held or round(time.monotonic() - t0, 2)
+        if abs(v) < 1:
+            break
+        time.sleep(0.02)
+    dt = round(b.travel_s(1, pos0) - 0.1, 2)
+    b.case(f"{name}: the motor stops in time", limit[0] <= dt <= limit[1], {"s": dt, "board answers again s": held})
+    v = b.speed(2)
+    b.case(f"{name}: the motor moved by UDP goes on", abs(v) > SPEED * 0.9, v)
+    b.udp("/softStop", 255)
+    if close:
+        b.reopen()
+    time.sleep(0.5)
+    b.case(f"{name}: the link recovers", bool(b.host.ask("/getVersion", reply="/version")))
+
+
+def s15(b):
+    cut_off(b, "S15 '{' cut off, port open", b'{"information":{', False, (0.9, 1.4))
+
+
+def s16(b):
+    cut_off(b, "S16 '{' cut off, port closed", b'{"information":{', True, (0.0, 0.5))
+
+
+def s17(b):
+    cut_off(b, "S17 'F' cut off, port open", b"F/conf", False, (0.9, 1.4))
+
+
+def s18(b):
+    """The brake of motor 1. States: 0 engaged, 2 released, 5 free (brakeControl.h)."""
+    state = lambda: b.ask("/getBrakeStatus", 1, "/brakeStatus")[0]
+    if state() != -1:
+        raise RuntimeError("the brake of motor 1 is already enabled")
+    wait = b.ask("/getBrakeTransitionDuration", 1, "/brakeTransitionDuration")[0] / 1000 + 0.3
+    b.udp("/hardHiZ", 1)
+    time.sleep(0.2)
+    b.udp("/enableElectromagnetBrake", 1, 1)
+    try:
+        time.sleep(0.2)
+
+        def start():
+            b.host.send("/activate", 1, 1)
+            time.sleep(wait)
+            b.spin(1, via_serial=True)
+        b.lost_both_ways("S18 brake enabled", start, lambda: (state() == 2, state()))
+        # A stop command here would energize the driver, or cancel the engaging.
+        for command, expected in (("/softHiZ", 0), ("/free", 5)):
+            b.host.beat.set()
+            start()
+            b.last_frame()
+            b.host.send(command, 1)
+            time.sleep(1.5 + wait)
+            got = (state(), b.ask("/getHiZ", 1, "/HiZ")[0])
+            b.case(f"S18 {command}, then the timeout: the brake state and HiZ stay", got == (expected, 1), got)
+    finally:
+        b.udp("/hardHiZ", 1)
+        time.sleep(wait)
+        b.udp("/enableElectromagnetBrake", 1, 0)
+        time.sleep(0.2)
+    b.case("S18 the brake is disabled again", state() == -1, state())
+
+
+def s19(b):
+    """Servo mode toward a far target, limited to SPEED by the maximum speed."""
+    profile = b.ask("/getSpeedProfile", 1, "/speedProfile")
+    b.udp("/setSpeedProfile", 1, 1000.0, 1000.0, SPEED)
+    try:
+        time.sleep(0.2)
+
+        def start():
+            pos = b.ask("/getPosition", 1, "/position")[0]
+            b.host.send("/enableServoMode", 1, 1)
+            time.sleep(0.05)
+            b.host.send("/setTargetPosition", 1, pos + (500000 if pos < 0 else -500000))
+            time.sleep(0.8)
+            if abs(b.speed(1)) < SPEED * 0.9:
+                raise RuntimeError(f"the servo mode does not turn motor 1: {b.speed(1)}")
+        b.lost_both_ways("S19 servo mode", start)
+    finally:
+        b.udp("/softStop", 1)
+        time.sleep(0.5)
+        b.udp("/setSpeedProfile", 1, *[float(x) for x in profile])
+
+
+def s20(b):
+    speed = b.ask("/getHomingSpeed", 1, "/homingSpeed")[0]
+    b.udp("/setHomingSpeed", 1, SPEED)
+    try:
+        def start():
+            b.host.send("/homing", 1)
+            time.sleep(0.8)
+            if abs(b.speed(1)) < SPEED * 0.9:
+                raise RuntimeError(f"/homing does not turn motor 1 (HOME switch open?): {b.speed(1)}")
+            t_ns[0] = time.monotonic_ns()
+
+        def after():  # the report, not /getHomingStatus
+            got = [e.args[1] for e in b.link.entries("rx", t_ns[0]) if e.address == "/homingStatus" and e.args[0] == 1]
+            return got == [0], got
+        t_ns = [0]
+        b.lost_both_ways("S20 /homing (status 0, undefined)", start, after)
+    finally:
+        b.udp("/setHomingSpeed", 1, float(speed))
 
 
 def m1(b):
@@ -437,6 +640,7 @@ def m1(b):
 
 NO_MOTOR = {"S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "S8": s8}
 MOTOR = {"S9": s9, "S10": s10, "S11": s11, "S12": s12, "S13": s13, "M1": m1}
+NAMED = {"S14": s14, "S15": s15, "S16": s16, "S17": s17, "S18": s18, "S19": s19, "S20": s20}
 
 
 def main() -> int:
@@ -446,7 +650,7 @@ def main() -> int:
     ap.add_argument("--motor", action="store_true", help="also S9-S13: motors 1 and 2 turn")
     ap.add_argument("--label", default="")
     a = ap.parse_args()
-    checks = {**NO_MOTOR, **MOTOR}
+    checks = {**NO_MOTOR, **MOTOR, **NAMED}
     names = [s.strip() for s in a.only.split(",") if s.strip()]
     if not names:
         names = list(NO_MOTOR) + ([n for n in MOTOR if n != "M1"] if a.motor else [])
@@ -466,7 +670,7 @@ def main() -> int:
                     b.host.reading.set()
         finally:
             b.host.beat.clear()
-            if any(n in MOTOR for n in names):
+            if any(n not in NO_MOTOR for n in names):
                 b.udp("/softStop", 255)
                 time.sleep(1.0)
                 b.udp("/softHiZ", 255)

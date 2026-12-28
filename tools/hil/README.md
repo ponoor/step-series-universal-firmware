@@ -304,11 +304,15 @@ So the bench sends only from the connected adapter. Each run saves the wall cloc
 ## OSC over USB serial (`serial_osc_checks.py`)
 
 Checks of the SLIP frames on USB serial (`src/serialOsc.h`), over USB and the network, without
-the AD2. Needs the HIL_PROBE build; writes nothing to the SD card.
+the AD2. Needs the HIL_PROBE build. Only S14 writes to the SD card (the settings the board has).
 
 ```bash
 .venv/bin/python serial_osc_checks.py                # S1-S8, no motor moves
 .venv/bin/python serial_osc_checks.py --motor        # also S9-S13, motors 1 and 2 turn (no load)
+.venv/bin/python serial_osc_checks.py --only S14     # save to the SD card while motor 1 turns
+.venv/bin/python serial_osc_checks.py --only S15,S16,S17  # '{' and 'F' cut off, about 30 s
+.venv/bin/python serial_osc_checks.py --only S18     # brake output of motor 1 is used
+.venv/bin/python serial_osc_checks.py --only S19,S20 # servo mode, /homing (HOME switch open)
 .venv/bin/python serial_osc_checks.py --only M1      # unplug the USB cable when asked
 ```
 

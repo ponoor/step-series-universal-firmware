@@ -599,6 +599,7 @@ def s19(b):
 def s20(b):
     speed = b.ask("/getHomingSpeed", 1, "/homingSpeed")[0]
     b.udp("/setHomingSpeed", 1, SPEED)
+    time.sleep(0.2)  # UDP and serial are not handled in the order they were sent
     try:
         def start():
             b.host.send("/homing", 1)

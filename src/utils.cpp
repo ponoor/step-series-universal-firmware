@@ -11,6 +11,7 @@
 #include "arpResolve.h"
 #include "idOffset.h"
 #include "elapsedMs.h"
+#include "serialOsc.h"
 #include <stdarg.h>
 #include <utility/w5100.h>
 #include "faultReset.h"
@@ -486,6 +487,7 @@ void commitMotionStart(uint8_t motorId) {
 #endif
     // A goTo waiting for BUSY must not overwrite this command later.
     busyClearWaitStatus[motorId] = NONE;
+    noteMotorMoved(motorId);
 }
 
 bool brakeAllowsStop(uint8_t motorId) {
@@ -497,6 +499,7 @@ bool brakeAllowsStop(uint8_t motorId) {
 }
 
 void cancelPendingMotion(uint8_t motorId) {
+    noteMotorStopped(motorId);
     busyClearWaitStatus[motorId] = NONE;
     clearHomingStatus(motorId);
     isServoMode[motorId] = false;
@@ -562,6 +565,10 @@ static void printSendBackoffEvent(SendBackoffEvent event, const IPAddress &ip) {
         dbgPrint("Destination %d.%d.%d.%d reachable, sends resumed\n", ip[0], ip[1], ip[2], ip[3]);
 }
 
+bool hasOscDestination() {
+    return isDestIpSet || sendsToSerial();
+}
+
 void sendOscMessage(const OscWriter &msg, const IPAddress &ip, uint16_t port) {
     static uint8_t oscTxBuffer[OSC_TX_BUFFER_SIZE];
     static bool warned = false;
@@ -574,6 +581,13 @@ void sendOscMessage(const OscWriter &msg, const IPAddress &ip, uint16_t port) {
         return;
     }
     const uint32_t ipRaw = (uint32_t)ip;
+    if (sendsToSerial()) {
+        sendSerialFrame(oscTxBuffer, len);
+        if (oscSource == OSC_SOURCE_SERIAL)
+            return;
+        if (!isDestIpSet && ipRaw != SEND_BACKOFF_BROADCAST)
+            return; // a report that only the serial host gets
+    }
     if (!arpResolveShouldSend(arpResolve, ipRaw)) {
         perfStats.arpDroppedCount++;
         return;
@@ -627,6 +641,8 @@ bool readDestMac(uint8_t out[6]) {
 }
 
 static void sendDestIp(bool ipUpdated) {
+    // A reply to UDP also when it was held and is sent later.
+    OscSourceScope scope(OSC_SOURCE_UDP);
     OscWriter newMes("/destIp");
     for (auto i = 0; i < 4; i++)
         newMes.add(destIp[i]);
@@ -717,14 +733,14 @@ bool isArpResolvePending() {
 }
 
 void sendThreeInt(const char *address, int32_t data1, int32_t data2, int32_t data3) {
-    if (!isDestIpSet) { return; }
+    if (!hasOscDestination()) { return; }
     OscWriter newMes(address);
     newMes.add(data1).add(data2).add(data3);
     sendOscMessage(newMes, destIp, outPort);
 }
 
 void sendAllData(const char *address, int32_t *data) {
-    if (!isDestIpSet) { return; }
+    if (!hasOscDestination()) { return; }
     OscWriter newMes(address);
     for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
     {

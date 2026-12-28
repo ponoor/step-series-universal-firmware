@@ -17,6 +17,10 @@
 
 void initOscRouter();
 bool OSCMsgReceive(); // returns true if a packet was received
+// Decodes a message, calls its handler and sends the errors. buffer needs the guard bytes of
+// oscRouter.h around it. complete false: the packet was too long or damaged, only the error
+// is sent. Returns false if the message is malformed.
+bool handleOscPacket(uint8_t *buffer, uint16_t length, bool complete);
 bool isCorrectMotorId(uint8_t motorID);
 
 void activate(uint8_t motorId, bool state);
@@ -180,6 +184,7 @@ void goMark(OscMessage& msg);
 void setMark(OscMessage& msg);
 void setPosition(OscMessage& msg);
 void resetPos(OscMessage& msg);
+void executeSoftStop(uint8_t motorId); // as /softStop, for one motor
 void softStop(OscMessage& msg);
 void hardStop(OscMessage& msg);
 void softHiZ(OscMessage& msg);

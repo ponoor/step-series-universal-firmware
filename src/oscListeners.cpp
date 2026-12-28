@@ -14,6 +14,7 @@
 #include "resetCause.h"
 #include "hilProbe.h"
 #include "loadConfig.h"
+#include "serialOsc.h"
 
 // Receive buffer with guard bytes for oscRouteMatches(), see oscRouter.h
 static uint8_t oscRxStorage[OSC_RX_GUARD_BEFORE + OSC_RX_BUFFER_SIZE + OSC_RX_GUARD_AFTER];
@@ -60,52 +61,51 @@ void initOscRouter()
     oscRouter.begin(oscRoutes, OSC_ROUTE_COUNT, oscRouteIndex, validateOscArgs);
 }
 
+bool handleOscPacket(uint8_t *buffer, uint16_t length, bool complete)
+{
+    if (complete)
+    {
+        oscSetRxGuards(buffer, length);
+        msgIN.decode(buffer, length);
+    }
+    if (!complete || msgIN.hasError())
+    {
+        if (reportErrors)
+            sendOneDatum("/error/osc", "OscSyntaxError");
+        return false;
+    }
+    const OscDispatchResult result = oscRouter.dispatch(msgIN);
+    turnOnRXL();
+    if (result == OSC_DISPATCH_SLOW)
+    {
+        perfStats.oscSlowPathCount++;
+    }
+    else if (result == OSC_DISPATCH_NOT_MATCHED)
+    {
+        perfStats.oscNotMatchedCount++;
+        if (reportErrors)
+            sendOneDatum("/error/osc", "MessageNotMatch");
+    }
+    return true;
+}
+
 bool OSCMsgReceive()
 {
-    bool bMsgHasError = false;
-    int size;
-    if ((size = Udp.parsePacket()) > 0)
-    {
-        PROBE_HIGH(1);
-        sendBackoffOnReceive(Udp.remoteIP()); // before any reply
-        if (size > OSC_RX_BUFFER_SIZE)
-        {
-            // Too large: the rest of the packet is discarded by the next parsePacket().
-            bMsgHasError = true;
-        }
-        else
-        {
-            int len = Udp.read(oscRxBuffer, size);
-            if (len < 0)
-                len = 0;
-            oscSetRxGuards(oscRxBuffer, len);
-            msgIN.decode(oscRxBuffer, len);
-            bMsgHasError = msgIN.hasError();
-        }
-        if (!bMsgHasError)
-        {
-            const OscDispatchResult result = oscRouter.dispatch(msgIN);
-            turnOnRXL();
-            if (result == OSC_DISPATCH_SLOW)
-            {
-                perfStats.oscSlowPathCount++;
-            }
-            else if (result == OSC_DISPATCH_NOT_MATCHED)
-            {
-                perfStats.oscNotMatchedCount++;
-                if (reportErrors)
-                    sendOneDatum("/error/osc", "MessageNotMatch");
-            }
-        }
-        else if (reportErrors)
-        {
-            sendOneDatum("/error/osc", "OscSyntaxError");
-        }
-        arpRxOnReceive(Udp.remoteIP()); // after the handler: destIp as set by /setDestIp
-        PROBE_LOW(1);
-        return true;
-    }
-    return false;
+    const int size = Udp.parsePacket();
+    if (size <= 0)
+        return false;
+    PROBE_HIGH(1);
+    OscSourceScope scope(OSC_SOURCE_UDP);
+    sendBackoffOnReceive(Udp.remoteIP()); // before any reply
+    // Too large: the rest of the packet is discarded by the next parsePacket().
+    const bool complete = size <= OSC_RX_BUFFER_SIZE;
+    int len = complete ? Udp.read(oscRxBuffer, size) : 0;
+    if (len < 0)
+        len = 0;
+    handleOscPacket(oscRxBuffer, len, complete);
+    arpRxOnReceive(Udp.remoteIP()); // after the handler: destIp as set by /setDestIp
+    PROBE_LOW(1);
+    return true;
 }
 
 bool isCorrectMotorId(uint8_t motorID)
@@ -210,6 +210,12 @@ bool checkGoToDirection(uint8_t motorId, int32_t targetPos)
 // from destIp: a new device may have the address, arpResolve.h); otherwise at once.
 void setDestIp(OscMessage &msg)
 {
+    // From USB serial there is no address to set.
+    if (oscSource == OSC_SOURCE_SERIAL)
+    {
+        sendCommandError(MOTOR_ID_ALL, ERROR_COMMAND_IGNORED);
+        return;
+    }
     bool bIpUpdated = false;
     for (auto i = 0; i < 4; i++)
     {
@@ -226,7 +232,7 @@ void getVersion(OscMessage &msg)
 
 void getConfigName(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -635,7 +641,7 @@ void getLimitSw(uint8_t motorId)
 
 void getBusy(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -654,7 +660,7 @@ void getBusy(OscMessage &msg)
 }
 void getDir(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -673,7 +679,7 @@ void getDir(OscMessage &msg)
 }
 void getHiZ(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -692,7 +698,7 @@ void getHiZ(OscMessage &msg)
 }
 void getUvlo(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -712,7 +718,7 @@ void getUvlo(OscMessage &msg)
 
 void getMotorStatus(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -732,7 +738,7 @@ void getMotorStatus(OscMessage &msg)
 
 void getThermalStatus(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -752,7 +758,7 @@ void getThermalStatus(OscMessage &msg)
 
 void getStatus(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -775,7 +781,7 @@ void getStatus(OscMessage &msg)
 
 void getStatusList(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -813,7 +819,7 @@ void setMicrostepMode(OscMessage &msg)
 
 void getMicrostepMode(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -833,7 +839,7 @@ void getMicrostepMode(OscMessage &msg)
 
 void getHomeSwMode(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -864,7 +870,7 @@ void setHomeSwMode(OscMessage &msg)
 #if defined(HAVE_LIMIT_ADC) || defined(HAVE_LIMIT_GPIO)
 void getLimitSwMode(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -902,7 +908,7 @@ void setLimitSwMode(OscMessage &msg)
 
 void getHomingStatus(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -952,7 +958,7 @@ void setStallThreshold(OscMessage &msg)
 }
 void getStallThreshold(uint8_t motorId)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -1011,7 +1017,7 @@ void setOverCurrentThreshold(OscMessage &msg)
 }
 void getOverCurrentThreshold(uint8_t motorID)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -1075,7 +1081,7 @@ void getLowSpeedOptimizeThreshold(OscMessage &msg)
 }
 void getLowSpeedOptimizeThreshold(uint8_t motorId)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -1144,7 +1150,7 @@ void getBemfParam(OscMessage &msg)
 }
 void getBemfParam(uint8_t motorId)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -1195,7 +1201,7 @@ void getDecayModeParam(OscMessage &msg)
 }
 void getDecayModeParam(uint8_t motorId)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -1695,7 +1701,7 @@ void getKval(OscMessage &msg)
 }
 void getKval(uint8_t motorID)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -1868,7 +1874,7 @@ void getTval(OscMessage &msg)
 }
 void getTval(uint8_t motorID)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -1888,7 +1894,7 @@ float TvalToCurrent(uint8_t tval)
 }
 void getTval_mA(uint8_t motorId)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -2199,7 +2205,7 @@ void getSpeedProfile(OscMessage &msg)
 }
 void getSpeedProfile(uint8_t motorId)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -2213,7 +2219,7 @@ void getSpeedProfile(uint8_t motorId)
 
 void getSpeedProfileRaw(OscMessage &msg)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }
@@ -3022,19 +3028,26 @@ void free(OscMessage &msg)
 
 #pragma region servo_commands_osc_listener
 
+static void setTargetPosition(uint8_t motorId, int32_t position)
+{
+    targetPosition[motorId] = position;
+    // Outside the servo mode the target moves nothing (/enableServoMode 1 replaces it).
+    if (isServoMode[motorId])
+        noteMotorMoved(motorId);
+}
 void setTargetPosition(OscMessage &msg)
 {
     uint8_t motorID = getInt(msg, 0);
     int32_t position = getInt(msg, 1);
     if (isCorrectMotorId(motorID))
     {
-        targetPosition[motorID - MOTOR_ID_FIRST] = position;
+        setTargetPosition(motorID - MOTOR_ID_FIRST, position);
     }
     else if (motorID == MOTOR_ID_ALL)
     {
         for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         {
-            targetPosition[i] = position;
+            setTargetPosition(i, position);
         }
     }
 }
@@ -3043,7 +3056,7 @@ void setTargetPositionList(OscMessage &msg)
 {
     for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
     {
-        targetPosition[i] = getInt(msg, i);
+        setTargetPosition(i, getInt(msg, i));
     }
 }
 
@@ -3116,7 +3129,7 @@ void setServoParam(OscMessage &msg)
 
 void getServoParam(uint8_t motorId)
 {
-    if (!isDestIpSet)
+    if (!hasOscDestination())
     {
         return;
     }

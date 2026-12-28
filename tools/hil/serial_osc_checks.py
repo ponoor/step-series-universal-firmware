@@ -376,9 +376,9 @@ def s8(b):
     time.sleep(0.3)
     reading = h.perf()
     h.reading.clear()
-    # macOS takes about 1.06 MB before it stops reading the port (measured): 5100 requests
-    # of 8 replies of 26 bytes.
-    n = 8000
+    # macOS takes about 1.06 MB before it stops reading the port (measured): 41000 replies
+    # of 26 bytes, one per motor and request.
+    n = 64000 // b.cfg.num_motors
     load(h, f, n)
     h.reading.set()
     size = -1

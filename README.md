@@ -40,6 +40,8 @@ The STEP Series Config Tool is a web page that runs in Chrome or Edge (it uses t
 
 It replaces the earlier offline configuration tools for STEP400 and STEP800.
 
+From 2.4.0 the board also accepts OSC messages as SLIP frames on the same USB serial port (`oscSerial` in the `G` reply tells that it does); see [CHANGELOG.md](CHANGELOG.md).
+
 ## Building
 
 ### PlatformIO (recommended)
@@ -96,6 +98,7 @@ The OSC parser and the watchdog are part of the firmware; the CNMAT OSC library 
 
 | Firmware | Ponoor L6470 / PowerSTEP01 Library |
 | --- | --- |
+| 2.4.0 | 1.2.0 |
 | 2.3.0 | 1.2.0 |
 | 2.2.0 | 1.2.0 |
 | 2.1.0 and earlier | 1.1.x |

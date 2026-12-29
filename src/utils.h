@@ -88,9 +88,13 @@ void sendBootMsg(uint32_t _currentTime);
 constexpr uint16_t OSC_TX_BUFFER_SIZE = 640;
 
 // Encodes msg into the static send buffer, sends it and lights TXL. A message that does not
-// fit is not sent (warning on USB serial once). After a failed send (the destination does
+// fit is not sent (warning on USB serial once). The reply to a message from USB serial goes
+// to serial only, whatever ip is; a report goes to serial too while a serial host is there
+// (serialOsc.h). The rest is about the UDP send. After a failed send (the destination does
 // not answer ARP) the messages to that address are dropped for 1 s (sendBackoff.h).
 void sendOscMessage(const OscWriter &msg, const IPAddress &ip, uint16_t port);
+// Whether a message to destIp would go anywhere: destIp is set, or it goes to USB serial.
+bool hasOscDestination();
 // A packet was received from ip: resumes the sends to it if they were paused.
 void sendBackoffOnReceive(const IPAddress &ip);
 // Sends one byte to 255.255.255.255:9 (discard), P5 high: the next send to destIp goes
@@ -124,7 +128,7 @@ bool readDestMac(uint8_t out[6]);
 
 template <class T>
 void sendOneDatum(const char *address, T data) {
-	if (!isDestIpSet) { return; }
+	if (!hasOscDestination()) { return; }
     OscWriter newMes(address);
     newMes.add(data);
     sendOscMessage(newMes, destIp, outPort);
@@ -136,7 +140,7 @@ void sendOneDatum(const __FlashStringHelper *address, T data) {
 
 template <class T, class U>
 void sendTwoData(const char *address, T data1, U data2) {
-	if (!isDestIpSet) { return; }
+	if (!hasOscDestination()) { return; }
     OscWriter newMes(address);
     newMes.add(data1).add(data2);
     sendOscMessage(newMes, destIp, outPort);

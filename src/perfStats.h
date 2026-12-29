@@ -28,6 +28,8 @@ struct PerfStats
     PerfStat updateServo;   // updateServo(), only when the servo was updated
     PerfStat checkStatus;   // checkStatus()
     PerfStat servoInterval; // actual interval between servo updates
+    PerfStat serialReceive; // handling of an OSC frame from USB serial (serialOsc.h), with its replies
+    PerfStat serialSend;    // sending of an OSC frame to USB serial, also when it was dropped
     uint32_t oscSlowPathCount;   // messages dispatched by pattern matching (no exact address match)
     uint32_t oscNotMatchedCount; // messages answered with MessageNotMatch
     uint32_t slotLateCount;      // slots started a whole slot period or more late (rescheduled)
@@ -42,6 +44,7 @@ struct PerfStats
     uint32_t arpTimeoutCount;     // resolutions given up after 2 s
     uint32_t arpDestIpSentCount;  // held /destIp replies sent (resolved or given up)
     uint32_t arpDroppedCount;     // messages to destIp dropped while PENDING
+    uint32_t serialDroppedCount;  // OSC frames to USB serial dropped (the host does not read)
 };
 
 extern PerfStats perfStats;

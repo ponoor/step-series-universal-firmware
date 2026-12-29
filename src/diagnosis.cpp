@@ -10,6 +10,7 @@
 #include "hilProbe.h"
 #include "hilFault.h"
 #include "oscListeners.h"
+#include "serialOsc.h"
 
 String configVersionCompareString[5] = {
 	F("CONFIG_VERSION_UNDEFINED"),
@@ -654,6 +655,7 @@ void printConfigAsJson() {
 		JsonArray fwVer = obj["firmwareVersion"].to<JsonArray>();
 		for (uint8_t i = 0; i < 3; i++) fwVer.add(firmwareVersion[i]);
 		obj["configFilename"] = configFilename;
+		obj["oscSerial"] = SERIAL_OSC_VERSION;
 		SerialUSB.print(F("\"board\":"));
 		serializeJson(doc, SerialUSB);
 	}
@@ -675,6 +677,7 @@ void printStatusAsJson() {
 		board["resetCauseRaw"] = resetCauseRaw;
 		JsonArray fwVer = board["firmwareVersion"].to<JsonArray>();
 		for (uint8_t i = 0; i < 3; i++) fwVer.add(firmwareVersion[i]);
+		board["oscSerial"] = SERIAL_OSC_VERSION;
 		JsonArray boardMyIp = board["myIp"].to<JsonArray>();
 		for (uint8_t i = 0; i < 4; i++) boardMyIp.add(myIp[i]);
 		board["myId"] = getMyId();
@@ -754,6 +757,7 @@ void receiveConfigJson() {
 			Watchdog.reset();
 			lastWdtReset = now;
 		}
+		checkSerialLink(); // loop() does not run
 		if ((now - startTime) > 10000UL) {
 			while (SerialUSB.available()) SerialUSB.read(); // drain so stale bytes don't fire commands
 			free(jsonBuf);
@@ -846,6 +850,7 @@ void receiveFilename() {
 			Watchdog.reset();
 			lastWdtReset = now;
 		}
+		checkSerialLink(); // loop() does not run
 		if (SerialUSB.available()) {
 			char c = SerialUSB.read();
 			if (c == '\n' || c == '\r') break;
@@ -942,6 +947,7 @@ static bool sdSaveConfig(const ConfigSettings& c, const String& name) {
 		sd.remove(tmp);
 	}
 	Watchdog.enable(WATCHDOG_TIMEOUT_MS);
+	restartSerialLinkTimeout();
 	return ok;
 #else
 	return false;

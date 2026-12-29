@@ -28,6 +28,8 @@ void perfStatsPrint()
     printStat("updateServo", s.updateServo);
     printStat("checkStatus", s.checkStatus);
     printStat("servoInterval", s.servoInterval);
+    printStat("serialReceive", s.serialReceive);
+    printStat("serialSend", s.serialSend);
     dbgPrint("oscSlowPath    %lu\n", (unsigned long)s.oscSlowPathCount);
     dbgPrint("oscNotMatched  %lu\n", (unsigned long)s.oscNotMatchedCount);
     dbgPrint("slotLate       %lu\n", (unsigned long)s.slotLateCount);
@@ -41,6 +43,7 @@ void perfStatsPrint()
     dbgPrint("arpTimeout     %lu\n", (unsigned long)s.arpTimeoutCount);
     dbgPrint("arpDestIpSent  %lu\n", (unsigned long)s.arpDestIpSentCount);
     dbgPrint("arpDropped     %lu\n", (unsigned long)s.arpDroppedCount);
+    dbgPrint("serialDropped  %lu\n", (unsigned long)s.serialDroppedCount);
 #ifdef HIL_PROBE
     uint32_t gapUs, gapFrom, gapTo;
     watchdogGapTake(gapUs, gapFrom, gapTo);

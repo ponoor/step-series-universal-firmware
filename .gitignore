@@ -24,3 +24,4 @@ tools/hil/results/
 tools/hil/.venv
 tools/hil/.pytest_cache/
 __pycache__/
+release_dist/

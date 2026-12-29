@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-29
+
+Requires the driver libraries v1.2.0, as 2.3.0. OSC addresses and the format of the configuration file (`configVersion` 1.2) are the same as in 2.3.0. The board now accepts OSC messages as SLIP frames on USB serial (Added). Do not send frames to firmware up to 2.3.0: it takes their bytes for diagnosis commands. Check `oscSerial` in `board` of the `G` reply first.
+
+### Added
+
+- OSC over USB serial: the board accepts OSC messages as SLIP frames (RFC 1055, an END before and after the message) on the USB serial port, next to the one-letter diagnosis commands. All OSC commands work, also without a network and before `/setDestIp`.
+  - A frame starts only where END (0xC0) is followed by `/`. Bundles are not accepted. A message of more than 512 bytes, or with a wrong escape sequence, is answered with `/error/osc OscSyntaxError`. A frame that gets no byte for 1 s is given up.
+  - The replies to a frame go to USB serial only, the replies to UDP go to UDP only. Reports and alarms go to USB serial as well for 3 s after the last frame.
+  - `/setDestIp` from USB serial changes nothing and is answered with `/error/command CommandIgnored 255`.
+  - The board does not wait for a host that does not read: the frame is dropped (`serialDropped` of `p`).
+  - Motors moved from USB serial are stopped as by `/softStop` when no valid frame came for 1 s, or when the host closes the port (DTR). Send a message, e.g. `/getVersion`, about every 250 ms to keep them running. This also holds while `{` or `F` waits for the rest of its input: these bytes do not count as a message. A save to the SD card does not stop the motors, the 1 s starts again after it. Motors last moved from UDP are not stopped. Without frames on USB serial nothing changes.
+- USB serial `G` and `T`: `oscSerial` (integer, `1`) in `board` tells that the board accepts these frames. Do not send frames to a board without it: firmware up to 2.3.0 takes their bytes for diagnosis commands. The value is the level of this interface: a later firmware raises it when it adds to it and keeps what the lower values promise, so test for `oscSerial` >= the level needed, not for equality.
+- USB serial `p`: `serialReceive`, `serialSend` and `serialDropped`.
+
 ## [2.3.0] - 2026-12-16
 
 Requires the driver libraries v1.2.0, as 2.2.0. OSC addresses and the format of the configuration file (`configVersion` 1.2) are the same as in 2.2.0. Before updating, read Behavior changes: what `/saveConfig` and `{` save, and how values out of range are answered, have changed.

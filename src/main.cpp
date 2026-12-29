@@ -23,6 +23,7 @@
 #include "resetCause.h"
 #include "homingTimeout.h"
 #include "servoSwitch.h"
+#include "serialOsc.h"
 #include "hilProbe.h"
 #include "hilFault.h"
 
@@ -605,10 +606,7 @@ void loop()
             housekeepingSlot = 0;
     }
 
-    if (SerialUSB.available() > 0)
-    {
-        diagnosisCommand(SerialUSB.read());
-    }
+    updateSerialOsc(); // diagnosis commands and OSC on USB serial
     uint32_t t0 = micros();
     if (OSCMsgReceive())
         perfAdd(perfStats.oscReceive, micros() - t0);

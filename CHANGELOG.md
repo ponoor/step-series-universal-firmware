@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-29
+
+Requires the driver libraries v1.2.0, as 2.3.0. OSC addresses and the format of the configuration file (`configVersion` 1.2) are the same as in 2.3.0. The board now accepts OSC messages as SLIP frames on USB serial (Added). Do not send frames to firmware up to 2.3.0: it takes their bytes for diagnosis commands. Check `oscSerial` in `board` of the `G` reply first.
+
 ### Added
 
 - OSC over USB serial: the board accepts OSC messages as SLIP frames (RFC 1055, an END before and after the message) on the USB serial port, next to the one-letter diagnosis commands. All OSC commands work, also without a network and before `/setDestIp`.

@@ -66,6 +66,21 @@ The project is a [PlatformIO](https://platformio.org/) project with the Arduino 
 
 Without editing the file, you can also pick the environment each time: `pio run -e step800 -t upload`, or choose `env:step800` in the environment selector of the VS Code status bar.
 
+#### Selecting the environment in VS Code
+
+1. Click `Default (...)` in the status bar at the bottom of the window. The text in parentheses is the name of the folder you opened.
+
+   ![The environment selector in the VS Code status bar, showing "Default"](docs/images/vscode-status-bar-environment.png)
+
+2. Choose the environment for your board from the list: `env:step400` for STEP400, `env:step800` for STEP800 (`env:step100` and `env:step200` for STEP100 and STEP200).
+
+   ![The list of PlatformIO environments in VS Code](docs/images/vscode-select-environment.png)
+
+3. Click the check mark (✓) in the status bar to build, or the arrow (→) to build and upload.
+
+- With `Default`, `default_envs` in `platformio.ini` is used. If it lists both STEP400 and STEP800, building builds both. Choose a single environment before uploading.
+- Do not choose the other entries, such as `env:native` (tests on the PC), `env:zeroUSB` (the old name of the STEP400 environment) or the environments for development (`_devlib`, `_probe`) or prototype boards (`_proto_`). The `_devlib` environments are not in the released `platformio.ini`, so they will not appear on your screen.
+
 - If you had uncommented a board in `boardsDef.h` for an earlier version, comment it out again. A board defined in both places does not compile.
 - The environment `zeroUSB` of earlier versions is kept and builds STEP400.
 - For a prototype board, enable its environment first (see [Supported boards](#supported-boards)).

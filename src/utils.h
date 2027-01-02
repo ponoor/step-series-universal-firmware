@@ -75,6 +75,8 @@ void clearHomingStatus(uint8_t motorId);
 bool checkMotionStartConditions(uint8_t motorId, bool dir, bool checkHomingStatus = true);
 void sendCommandError(uint8_t motorID, uint8_t errorNum);
 void resetMotorDriver(uint8_t deviceID);
+void applyMotorDriverParams(uint8_t deviceID); // index from 0
+void checkDriverRecovery(const uint16_t statusList[NUM_OF_MOTOR], uint32_t nowMs);
 // Restart of the MCU (/resetDevice, USB serial 'R'): hard-stops the turning motors with
 // the brake enabled, engages their brakes, waits for the longest brakeTransitionDuration
 // of them (at most 1 s), then resets. The reset comes at least minWaitMs after the call;

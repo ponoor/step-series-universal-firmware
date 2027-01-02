@@ -113,6 +113,7 @@ The OSC parser and the watchdog are part of the firmware; the CNMAT OSC library 
 
 | Firmware | Ponoor L6470 / PowerSTEP01 Library |
 | --- | --- |
+| 2.4.1 | 1.2.0 |
 | 2.4.0 | 1.2.0 |
 | 2.3.0 | 1.2.0 |
 | 2.2.0 | 1.2.0 |

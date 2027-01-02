@@ -13,6 +13,7 @@
 #include "boardsDef.h"
 #include "brakeControl.h"
 #include "latchedReport.h"
+#include "driverRecovery.h"
 #ifdef DRIVER_POWERSTEP01
 #include <Ponoor_PowerSTEP01Library.h>
 #elif defined(DRIVER_L6470)
@@ -168,6 +169,7 @@ enum {
     ERROR_MOTOR_NOT_HIZ,     // register writable only while the outputs are HiZ (WH)
     ERROR_MOTOR_NOT_STOPPED, // register writable only while the motor is stopped or HiZ (WS)
     ERROR_ARGUMENT_OUT_OF_RANGE, // a value outside the range of the command
+    ERROR_DRIVER_REINITIALIZED, // the driver lost its registers (VS loss) and was set up again; its position is 0
     ERROR_COUNT // number of error codes, keep last
 };
 extern const char *const commandErrorText[]; // globals.cpp, ERROR_COUNT entries
@@ -256,6 +258,7 @@ constexpr uint32_t servoPollPeriod = 5; // [ms], the slot period (loop())
 extern int32_t targetPosition[NUM_OF_MOTOR];
 extern float kP[NUM_OF_MOTOR], kI[NUM_OF_MOTOR], kD[NUM_OF_MOTOR];
 extern boolean isServoMode[NUM_OF_MOTOR];
+extern DriverRecovery driverRecovery[NUM_OF_MOTOR]; // globals.cpp, see driverRecovery.h
 void resetServoState(uint8_t motorId); // main.cpp
 #endif
 

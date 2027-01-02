@@ -149,9 +149,23 @@ void checkStatus()
     for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
         brakeStatusFresh[i] = true;
 #endif
+    // First: a driver that lost its registers while VS was away is set up again.
+    checkDriverRecovery(statusList, nowMs);
     for (uint8_t i = 0; i < NUM_OF_MOTOR; i++)
     {
         const uint16_t status = statusList[i];
+        // UVLO, active low
+        t = (status & STATUS_UVLO) == 0;
+        if (t != uvloStatus[i])
+        {
+            uvloStatus[i] = !uvloStatus[i];
+            if (reportUVLO[i])
+                sendTwoData("/uvlo", i + MOTOR_ID_FIRST, uvloStatus[i]);
+        }
+        // While VS is away (and until the driver is checked) the driver does not answer or
+        // answers with garbage: its other flags say nothing, so nothing is reported.
+        if (driverRecoveryUntrusted(driverRecovery[i]))
+            continue;
         // HiZ, high for HiZ
         t = (status & STATUS_HIZ) > 0;
         if (HiZ[i] != t)
@@ -283,14 +297,6 @@ void checkStatus()
 #endif
         if (t)
             sendCommandError(i + MOTOR_ID_FIRST, ERROR_COMMAND_IGNORED);
-        // UVLO, active low
-        t = (status & STATUS_UVLO) == 0;
-        if (t != uvloStatus[i])
-        {
-            uvloStatus[i] = !uvloStatus[i];
-            if (reportUVLO[i])
-                sendTwoData("/uvlo", i + MOTOR_ID_FIRST, uvloStatus[i]);
-        }
         // TH_STATUS
 #ifdef DRIVER_L6470
         t = (status & (STATUS_TH_WRN | STATUS_TH_SD)) >> 10;

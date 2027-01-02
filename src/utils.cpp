@@ -10,6 +10,7 @@
 #include "sendBackoff.h"
 #include "arpResolve.h"
 #include "idOffset.h"
+#include "packedTransfer.h"
 #include "elapsedMs.h"
 #include "serialOsc.h"
 #include <stdarg.h>
@@ -138,6 +139,17 @@ void resetMotorDriver(uint8_t deviceID) {
         dbgPrint("ID: %d CONFIG: 0x%02X", deviceID, stepper[deviceID-1].getParam(CONFIG));
         deviceID -= MOTOR_ID_FIRST;
         stepper[deviceID].resetDev();
+        applyMotorDriverParams(deviceID);
+        dbgPrint(" -> 0x%02X\n", stepper[deviceID].getParam(CONFIG));
+    }
+}
+
+// Writes the parameters held by the MCU (the startup values and the changes by OSC) to a
+// driver that is in its power-up state: after resetDev(), or after the driver lost its
+// registers because VS went away (driverRecovery.h). Leaves the motor HiZ, and does not
+// touch ABS_POS, MARK and EL_POS (0 in the power-up state).
+void applyMotorDriverParams(uint8_t deviceID) {
+    {
         stepper[deviceID].hardHiZ(); // Required when HOME_SW is activated during reset L6470. PowerSTEP01 doesn't have this issue.
         stepper[deviceID].setSwitchMode(SW_USER);
         stepper[deviceID].configStepMode(microStepMode[deviceID]);
@@ -187,7 +199,6 @@ void resetMotorDriver(uint8_t deviceID) {
 
         delay(1);
         stepper[deviceID].getStatus(); // clears error flags
-        dbgPrint(" -> 0x%02X\n", stepper[deviceID].getParam(CONFIG));
     }
 }
 
@@ -525,7 +536,55 @@ void clearHomingStatus(uint8_t motorId)
     }
 }
 
+// Called at every status read (checkStatus()), after the flags were handled. See
+// driverRecovery.h. Nothing is sent to an untrusted driver: it is left HiZ, and the
+// servo mode and the pending motions are cancelled, as soon as the UVLO is seen.
+void checkDriverRecovery(const uint16_t statusList[NUM_OF_MOTOR], uint32_t nowMs) {
+    bool due[NUM_OF_MOTOR] = {false};
+    bool anyDue = false;
+    for (uint8_t i = 0; i < NUM_OF_MOTOR; i++) {
+        const bool uvloActive = (statusList[i] & STATUS_UVLO) == 0;
+        switch (driverRecoveryPoll(driverRecovery[i], uvloActive, nowMs)) {
+        case DR_BECAME_UNTRUSTED:
+            // Before updateServo() of this slot: its Run would energize a driver that
+            // may be back at the default settings.
+            if (isServoMode[i])
+                sendCommandError(i + MOTOR_ID_FIRST, ERROR_SERVO_MODE_CANCELLED_ON_HIZ);
+            cancelPendingMotion(i);
+            break;
+        case DR_READ_ALARM_EN:
+            due[i] = true;
+            anyDue = true;
+            break;
+        default:
+            break;
+        }
+    }
+    if (!anyDue)
+        return;
+    uint32_t alarmEn[NUM_OF_MOTOR];
+    readAllParams(ALARM_EN, alarmEn);
+    for (uint8_t i = 0; i < NUM_OF_MOTOR; i++) {
+        if (!due[i])
+            continue;
+        if (driverRecoveryResult(driverRecovery[i], (uint8_t)alarmEn[i]) == DR_RESULT_REINIT) {
+            dbgPrint("Driver %d lost its registers (ALARM_EN 0x%02X): reinitialized\n", i + MOTOR_ID_FIRST, (unsigned)alarmEn[i]);
+            applyMotorDriverParams(i);
+            if (isServoMode[i])
+                sendCommandError(i + MOTOR_ID_FIRST, ERROR_SERVO_MODE_CANCELLED_ON_HIZ);
+            cancelPendingMotion(i);
+            driverRecoveryReinitDone(driverRecovery[i]);
+            sendCommandError(i + MOTOR_ID_FIRST, ERROR_DRIVER_REINITIALIZED);
+        }
+    }
+}
+
 bool checkMotionStartConditions(uint8_t motorId, bool dir, bool checkHomingStatus) {
+    // UVLO seen and the driver not checked yet: it may have lost its registers.
+    if (driverRecoveryUntrusted(driverRecovery[motorId])) {
+        sendCommandError(motorId + MOTOR_ID_FIRST, ERROR_COMMAND_IGNORED);
+        return false;
+    }
     if (checkHomingStatus)
         clearHomingStatus(motorId);
     if (!brakeAllowsMotion(motorId)) {

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [2.4.1] - unreleased
+## [2.4.1] - 2027-01-02
 
 Requires the driver libraries v1.2.0, as 2.4.0. OSC addresses and the format of the configuration file (`configVersion` 1.2) are the same as in 2.4.0. Fixes the motor drivers after the motor supply (24 V) is switched off and on while the board keeps running on USB power (Behavior changes). Up to 2.4.0, reset the board after switching 24 V on again.
 

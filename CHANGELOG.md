@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [2.4.1] - 2027-01-02
+
+Requires the driver libraries v1.2.0, as 2.4.0. OSC addresses and the format of the configuration file (`configVersion` 1.2) are the same as in 2.4.0. Fixes the motor drivers after the motor supply (24 V) is switched off and on while the board keeps running on USB power (Behavior changes). Up to 2.4.0, reset the board after switching 24 V on again.
+
+### Behavior changes
+
+- A motor driver that lost its registers because the motor supply (VS, 24 V) was switched off and on while the board kept running on USB power is set up again. Before, it stayed at its power-up settings (for example the overcurrent threshold at its default) while the firmware believed it had the configured ones, and a motion could end in an overcurrent until the board was reset.
+  - When the UVLO flag is seen, the servo mode and any pending motion or homing of that motor are cancelled (`/error/command ServoModeCancelledOnHiZ` for the servo mode; `/homingStatus` 0 for a homing in progress), and commands that start a motion are refused with `/error/command CommandIgnored` until the driver is checked. Once the UVLO has ended, the board reads ALARM_EN; if the driver is at its power-up values, the board writes the values it holds (including changes made by OSC) and sends `/error/command DriverReinitialized <motorID>`. The motor stays HiZ (de-energized); nothing is resumed. Send a motion command (after `/activate 1` with the brake) to move again.
+  - The position (ABS_POS), MARK and EL_POS of that driver are 0 again. The client must set them again (`/setPos`, `/setMark`, `/homing`).
+  - A short drop of VS that does not reset the driver only cancels the motions; the position is kept and no `DriverReinitialized` is sent.
+  - A board powered by USB first and by 24 V later now gets its drivers set up when 24 V arrives.
+
 ## [2.4.0] - 2026-12-29
 
 Requires the driver libraries v1.2.0, as 2.3.0. OSC addresses and the format of the configuration file (`configVersion` 1.2) are the same as in 2.3.0. The board now accepts OSC messages as SLIP frames on USB serial (Added). Do not send frames to firmware up to 2.3.0: it takes their bytes for diagnosis commands. Check `oscSerial` in `board` of the `G` reply first.

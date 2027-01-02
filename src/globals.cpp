@@ -43,7 +43,8 @@ const char *const commandErrorText[] = {
     "ServoModeCancelledOnHiZ",
     "MotorNotHiZ",
     "MotorNotStopped",
-    "ArgumentOutOfRange"
+    "ArgumentOutOfRange",
+    "DriverReinitialized"
 };
 static_assert(sizeof(commandErrorText) / sizeof(commandErrorText[0]) == ERROR_COUNT,
               "commandErrorText must have one entry per error code");
@@ -173,3 +174,4 @@ float
 int32_t targetPosition[NUM_OF_MOTOR];
 float kP[NUM_OF_MOTOR], kI[NUM_OF_MOTOR], kD[NUM_OF_MOTOR];
 boolean isServoMode[NUM_OF_MOTOR];
+DriverRecovery driverRecovery[NUM_OF_MOTOR];
